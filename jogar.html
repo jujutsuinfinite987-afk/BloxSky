@@ -77,7 +77,7 @@ $("#fala").onkeydown=e=>{if(e.key==="Enter"&&ws?.readyState===1&&e.target.value.
  }catch(e){$("#titulo").textContent=e.message}
 })();
 </script><style>#sair{position:fixed!important;left:8px;top:8px;z-index:50;font-size:24px;width:44px;height:44px}#girar{display:none;position:fixed;inset:0;z-index:99;background:#101726;color:#fff;align-items:center;justify-content:center;text-align:center;font:700 22px sans-serif}@media(orientation:portrait) and (pointer:coarse){#girar{display:flex}}</style>
-<div id="girar">📱↻ Vire o celular na horizontal</div>
+<div id="girar">📱 Toque na tela para jogar</div>
 <script>
 $("#sair").textContent="⛅";$("#sair").onclick=()=>location.href="https://jujutsuinfinite987-afk.github.io/BloxSky/#inicio";
 /* mundo compartilhado entre todos os jogadores */
@@ -104,4 +104,10 @@ addEventListener("message",({source,data:m})=>{if(!quadro||source!==quadro.conte
 </script>
 <style>#nuvemBtn,#sair{box-sizing:border-box!important;width:44px!important;height:44px!important;min-width:0!important;padding:0!important;margin:0!important;display:flex!important;align-items:center;justify-content:center;line-height:1!important;font-size:24px!important;text-align:center;text-decoration:none}
 #jogoUI,#vista{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#vista canvas{touch-action:none}</style>
+<script>
+/* um toque: tela cheia e horizontal */
+document.getElementById("girar").addEventListener("click",async e=>{const g=e.currentTarget,d=document.documentElement;
+ try{await (d.requestFullscreen||d.webkitRequestFullscreen).call(d);await screen.orientation.lock("landscape")}
+ catch{g.textContent="📱↻ Seu navegador não gira sozinho: vire o celular"}});
+</script>
 </body></html>
