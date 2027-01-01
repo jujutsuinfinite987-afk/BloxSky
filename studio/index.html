@@ -497,7 +497,7 @@ function ambiente(j){
   *C(f,o,a){if(typeof f!=="function")throw Error("isso não é uma função");const r=f.apply(o,a);return r&&typeof r.next==="function"?yield*r:r},
   on(ev,arg,fn){if(!j)throw Error('"quando" só funciona dentro de um script');j.eventos.push({ev,arg:arg==null?null:String(arg),fn,dentro:new Set,vivo:null})},
   peca:achaNome,
-  criar(t="bloco",x=0,y=5,z=0){t=semAcento(String(t)).toLowerCase();if(!TIPOS[t])throw Error(`tipo "${t}" não existe: ${Object.keys(TIPOS).join(", ")}`);if(P.objs.length>1500)throw Error("limite de 1500 peças");const o=novaPeca(t,[+x,+y,+z]);P.objs.push(o);desenhar(o);return new Ref(o)},
+  criar(t="bloco",x=0,y=5,z=0){t=semAcento(String(t)).toLowerCase();if(!TIPOS[t])throw Error(`tipo "${t}" não existe: ${Object.keys(TIPOS).join(", ")}`);if(P.objs.length>6000)throw Error("limite de 6000 peças");const o=novaPeca(t,[+x,+y,+z]);P.objs.push(o);desenhar(o);return new Ref(o)},
   falar,escrever:(...a)=>log(a.join(" ")),
   aleatorio:(a=0,b=1)=>Number.isInteger(a)&&Number.isInteger(b)&&b-a>1?a+Math.floor(Math.random()*(b-a+1)):a+Math.random()*(b-a),
   arredondar:Math.round,piso:Math.floor,raiz:Math.sqrt,seno:g=>Math.sin(g*Math.PI/180),cosseno:g=>Math.cos(g*Math.PI/180),absoluto:Math.abs,minimo:Math.min,maximo:Math.max,
@@ -517,7 +517,7 @@ function ambiente(j){
    teleportar(x,y,z){if(j){j.pos=[+x,+y,+z];j.vy=0}},matar(){this.vida=0},renascer(){j?.renascer()},machucar(n){this.vida-=+n||0}}};
  return B;
 }
-function elemento(tag,t,c,f){if($("#gui").children.length>40)throw Error("interface com itens demais");c=corSegura(c);f=corSegura(f);const e=el(tag,{textContent:String(t)});if(c)e.style.color=c;if(f)e.style.background=f;else if(tag==="div")e.style.cssText+=";background:#0008;color:"+(c||"#fff")+";padding:6px 10px;border-radius:8px";$("#gui").append(e);return e}
+function elemento(tag,t,c,f){if($("#gui").children.length>150)throw Error("interface com itens demais");c=corSegura(c);f=corSegura(f);const e=el(tag,{textContent:String(t)});if(c)e.style.color=c;if(f)e.style.background=f;else if(tag==="div")e.style.cssText+=";background:#0008;color:"+(c||"#fff")+";padding:6px 10px;border-radius:8px";$("#gui").append(e);return e}
 function juntar(p){let n=1;const partes=[];const codigo=p.arquivos.map(a=>{partes.push([n,a.nome]);n+=a.codigo.split("\n").length;return a.codigo}).join("\n");return{codigo,partes}}
 function ondeErro(p,msg,linha){msg=msg.replace(/v_([\p{L}\p{N}_]+) is not defined/u,'não conheço "$1" aqui (foi criada dentro de outra função ou evento)');const m=msg.match(/^Linha (\d+): (.*)/s),l=m?+m[1]:linha;if(!l)return msg;const par=juntar(p).partes.filter(x=>x[0]<=l).pop();return`${par[1]} linha ${l-par[0]+1}: ${m?m[2]:msg}`}
 function jogar(){
@@ -665,8 +665,8 @@ function telaPublicar(){
   try{
    if(!nome.value.trim())throw Error("Dê um nome ao jogo.");if(!foto)throw Error("Escolha uma foto.");
    try{compilar(juntar(P).codigo)}catch(e){throw Error(ondeErro(P,e.message))}
-   const dados=JSON.stringify({id:P.id,ceu:P.ceu,objs:P.objs,arquivos:P.arquivos.map(a=>({nome:a.nome,codigo:a.codigo}))});
-   if(new Blob([dados]).size>700000)throw Error("Jogo grande demais para publicar (máx. 700 KB).");
+   const dados=JSON.stringify({id:P.id,ceu:P.ceu,objs:P.objs,anims:P.anims,arquivos:P.arquivos.map(a=>({nome:a.nome,codigo:a.codigo}))});
+   if(new Blob([dados]).size>950000)throw Error("Jogo grande demais para publicar (máx. 950 KB).");
    let id=info.id;const velho=id&&await nuvem("skytudio_jogos",id);
    if(!id||velho&&velho.fields?.autor?.stringValue!==conta.id)id=uid()+uid();
    await gravarNuvem("skytudio_dados",id,{d:txt(dados),autor:txt(conta.id)});
@@ -961,7 +961,7 @@ const exportar=()=>baixar(P.nome.replace(/[^\p{L}\p{N} _-]/gu,"")+".skyjogo",JSO
 function abrir(p){P=p;sel=null;hist=[];arqAtual=0;aba="Explorar";modo="sel";tela("editor");iniciar3D();orb.target.set(0,0,0);cam.position.set(35,35,45);redesenhar();barra();painel()}
 function criarProjeto(t){const[_,objs,codigo]=TEMPLATES[t],nome=prompt("Nome do jogo",t);if(!nome)return;fechar();const p={id:uid(),nome:nome.slice(0,40),template:t,ceu:"dia",objs:objs(),arquivos:[{nome:"principal.sky",tipo:"sky",codigo,blocos:[]}]};abrir(p);salvar()}
 const escolherTemplate=()=>modal(el("h2",{textContent:"Escolha um template"}),el("div",{className:"grade"},...Object.entries(TEMPLATES).map(([n,v])=>el("div",{className:"card",onclick:()=>criarProjeto(n)},el("i",{textContent:v[0]}),el("b",{textContent:n})))));
-function importar(e){const f=e.target.files[0];if(!f||f.size>2e6)return;f.text().then(t=>{const p=JSON.parse(t);
+function importar(e){const f=e.target.files[0];if(!f||f.size>1e7)return;f.text().then(t=>{const p=JSON.parse(t);
  if(!Array.isArray(p.objs)||!Array.isArray(p.arquivos)||!p.objs.every(o=>Object.hasOwn(TIPOS,o.t)&&[o.p,o.s,o.r].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))))throw 0;
  p.id=uid();p.nome=String(p.nome||"Importado");p.arquivos=p.arquivos.map(a=>({nome:String(a.nome),tipo:"sky",codigo:String(a.codigo||""),blocos:[]}));grava(chave(),[p,...projetos()]);menu("Projetos")}).catch(()=>alert("Arquivo inválido."))}
 function menu(secao){
@@ -986,5 +986,99 @@ $("#lgoogle").onclick=()=>tentar(()=>signInGoogleLegacy($("#lnick").value,criand
 $("#lcriar").onclick=e=>{criandoConta=!criandoConta;$("#lnick").hidden=!criandoConta;$("#lentrar").textContent=criandoConta?"Criar conta":"Entrar";e.target.textContent=criandoConta?"Já tenho conta":"Não tenho conta"};
 aplicarCfg();
 sessao()?entrar(sessao()):tela("login");
+</script>
+<script>
+(()=>{
+const SITE="https://jujutsuinfinite987-afk.github.io/BloxSky/#inicio",studio=!!document.querySelector("#editor"),topo=window===window.top;
+const css=document.createElement("style");css.textContent=`
+#zona{position:absolute;left:0;bottom:0;width:45%;height:70%;touch-action:none}
+#zona[hidden]{display:none}
+#joy{pointer-events:none!important;width:130px;height:130px;opacity:.55}#joy i{left:41px;top:41px;width:44px;height:44px}
+#pular{width:92px;height:92px;right:28px;bottom:28px;font-weight:700}
+#gui{top:58px}#nuvemBtn{position:absolute;left:8px;top:8px;font-size:24px;width:44px;height:44px;border-radius:12px;background:#0008;border:0;z-index:5}
+#girar{display:none;position:fixed;inset:0;z-index:99;background:#101726;color:#fff;align-items:center;justify-content:center;text-align:center;font:700 22px sans-serif;padding:24px}
+@media(orientation:portrait) and (pointer:coarse){#girar{display:flex}}
+@media(orientation:landscape) and (pointer:coarse){#corpo{flex-direction:row!important}#lado{width:42%!important;height:100%!important}#barra{flex-wrap:nowrap;overflow-x:auto}}`;
+document.head.append(css);
+if(topo){const d=document.createElement("div");d.id="girar";d.textContent="📱↻ Vire o celular na horizontal (toque para tela cheia)";document.body.append(d);
+ d.onclick=async()=>{try{await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape")}catch{}}}
+
+/* Personagem R6 */
+const rad=Math.PI/180;
+function pose(raiz,v,l=12){const f=raiz.children[0],p=[f.children[1],...f.children.filter(c=>c.isGroup)];
+ p.forEach((m,i)=>{m.rotation.x+=((v[i]?.[0]||0)*rad-m.rotation.x)*Math.min(1,l*.016);m.rotation.z+=((v[i]?.[1]||0)*rad-m.rotation.z)*Math.min(1,l*.016)})}
+function r6(t,andando,ar,vy){if(ar)return vy>0?[[0],[-180],[-180],[10],[-10]]:[[0],[-160,-20],[-160,20],[0],[0]];
+ const s=Math.sin(t*10)*(andando?57:0),i=Math.sin(t*2)*3;return[[0],[s,-i],[-s,i],[-s],[s]]}
+function quadroEm(a,t){const k=a.k;let i=k.findIndex(q=>q.t>t);if(i<0)return k.at(-1).r;if(!i)return k[0].r;
+ const A=k[i-1],B=k[i],u=(t-A.t)/(B.t-A.t);return A.r.map((m,n)=>m.map((x,e)=>x+(B.r[n][e]-x)*u))}
+
+/* .sky: animar, banco, mundo, mapa, sortear */
+["animar","banco","mundo","mapa","sortear"].forEach(n=>NATIVOS.add(n));
+let mundo={};const chaveK=k=>"k_"+String(k).replace(/[^A-Za-z0-9_]/g,"_").slice(0,60);
+if(!studio)addEventListener("message",e=>{if(e.source===parent&&e.data.t==="mundo")mundo={...e.data.d}});
+const amb=ambiente;
+ambiente=j=>{const B=amb(j),ler_=(k,d=0)=>armazem.get("b_"+k,d);
+ B.animar=n=>{const a=P.anims?.[n];if(!a)throw Error(`animação "${n}" não existe`);if(j)j.anim={a,t:0}};
+ B.banco={salvar:(k,v)=>armazem.set("b_"+k,v),carregar:ler_,somar:(k,n=1)=>{const v=(+ler_(k)||0)+ +n;armazem.set("b_"+k,v);return v},apagar:k=>armazem.set("b_"+k,null)};
+ const ver=(k,d=0)=>mundo[chaveK(k)]??(studio?armazem.get("m_"+chaveK(k),d):d);
+ const por=(k,v)=>{k=chaveK(k);mundo[k]=v;if(studio)armazem.set("m_"+k,v);else parent.postMessage({t:"mundo",k,v},"*")};
+ B.mundo={salvar:por,carregar:ver,somar:(k,n=1)=>{const v=(+ver(k)||0)+ +n;por(k,v);return v}};
+ B.mapa=()=>({});B.sortear=l=>l[Math.random()*l.length|0];return B};
+
+/* Animação durante o jogo */
+const jg=jogar;
+jogar=()=>{if(jogo)return parar();if(studio)previa(false);mundo={};jg();const j=jogo,passo=j.passo;
+ j.passo=dt=>{const[x,,z]=j.pos;passo(dt);const andando=Math.hypot(j.pos[0]-x,j.pos[2]-z)>dt*1.5;
+  if(j.anim){const q=j.anim,fim=q.a.k.at(-1).t;q.t+=dt;if(q.t>fim){if(q.a.loop&&fim>0)q.t%=fim;else j.anim=null}if(j.anim)return pose(j.heroi,quadroEm(q.a,q.t),40)}
+  pose(j.heroi,r6(j.t,andando,!j.chao,j.vy))}};
+if(typeof outros!=="undefined")setInterval(()=>{for(const o of outros.values()){const p=o.g.position,a=o.ant||p.clone(),dy=p.y-a.y;pose(o.g,r6(performance.now()/1000,p.distanceTo(a)>.1,Math.abs(dy)>.15,dy),40);o.ant=p.clone()}},50);
+
+/* Joystick flutuante */
+const b=$("#joy"),bola=b.firstChild,z=document.createElement("div");z.id="zona";$("#jogoUI").prepend(z);
+b.onpointerdown=b.onpointermove=null;let ini=null,dedo=null;
+const solta=e=>{if(e&&e.pointerId!==dedo)return;dedo=null;joy=[0,0];bola.style.transform="";b.style.left=b.style.top=b.style.bottom="";b.style.opacity=""};
+z.onpointerdown=e=>{if(dedo!==null)return;dedo=e.pointerId;z.setPointerCapture(dedo);const r=$("#jogoUI").getBoundingClientRect();ini=[e.clientX,e.clientY];
+ Object.assign(b.style,{left:e.clientX-r.left-65+"px",top:e.clientY-r.top-65+"px",bottom:"auto",opacity:1})};
+z.onpointermove=e=>{if(e.pointerId!==dedo)return;let x=(e.clientX-ini[0])/50,y=(e.clientY-ini[1])/50,n=Math.hypot(x,y);if(n>1){x/=n;y/=n;n=1}
+ bola.style.transform=`translate(${x*45}px,${y*45}px)`;const f=n<.12?0:Math.min(1,(n-.12)/.7)/n;joy=[x*f,y*f]};
+z.onpointerup=z.onpointercancel=solta;addEventListener("blur",()=>solta());
+setInterval(()=>{z.hidden=b.hidden;if(!jogo&&dedo!==null)solta()},300);
+if(!studio)return;
+
+/* Studio: botão ⛅ */
+const n=document.createElement("button");n.id="nuvemBtn";n.textContent="⛅";n.title="Voltar ao BloxSky";n.onclick=()=>{parar();salvar();location.href=SITE};$("#jogoUI").append(n);
+
+/* Editor de animações */
+let boneco_=null,nome="",tempo=0,parte=1,r=[[0,0],[0,0],[0,0],[0,0],[0,0]],toca_=0;
+function previa(on){clearInterval(toca_);if(boneco_){cena3.remove(boneco_);boneco_=null}
+ if(on){boneco_=boneco().raiz;boneco_.position.copy(orb.target);boneco_.position.y=0;cena3.add(boneco_);pose(boneco_,r,99)}}
+function animador(){const c=$("#painel");P.anims||={};if(!boneco_)previa(true);const a=P.anims[nome];
+ const desliza=(rot,val,min,max,passo,f)=>{const s=el("input",{type:"range",min,max,step:passo}),t=el("span",{textContent:`${rot}: ${val}`});s.value=val;s.oninput=()=>{t.textContent=`${rot}: ${s.value}`;f(+s.value)};return el("label",{},t,s)};
+ const gira=e=>v=>{r[parte][e]=v;pose(boneco_,r,99)};
+ const sel_=el("select",{onchange:e=>{parte=+e.target.value;animador()}},...["Cabeça","Braço E","Braço D","Perna E","Perna D"].map((t,i)=>el("option",{value:i,textContent:t,selected:i===parte})));
+ c.replaceChildren(
+  botao("+ Nova animação",()=>{const x=prompt("Nome da animação","acenar");if(!x)return;nome=x;P.anims[x]||={loop:false,k:[]};salvar();animador()},"pri"),
+  ...Object.keys(P.anims).map(x=>botao(x,()=>{nome=x;animador()},x===nome?"on":"")),
+  ...(a?[sel_,desliza("Frente/trás",r[parte][0],-180,180,5,gira(0)),desliza("Lado",r[parte][1],-180,180,5,gira(1)),desliza("Tempo (s)",tempo,0,5,.1,v=>tempo=v),
+   botao("◆ Gravar quadro",()=>{a.k=[...a.k.filter(q=>q.t!==tempo),{t:tempo,r:structuredClone(r)}].sort((x,y)=>x.t-y.t);salvar();animador()},"pri"),
+   ...a.k.map(q=>botao(`${q.t}s`,()=>{tempo=q.t;r=structuredClone(q.r);pose(boneco_,r,99);animador()})),
+   botao("Apagar quadro atual",()=>{a.k=a.k.filter(q=>q.t!==tempo);salvar();animador()}),
+   botao("▶ Testar",()=>{if(!a.k.length)return;clearInterval(toca_);let t=0;toca_=setInterval(()=>{t+=.03;pose(boneco_,quadroEm(a,a.loop?t%(a.k.at(-1).t||1):t),99);if(!a.loop&&t>a.k.at(-1).t)clearInterval(toca_)},30)}),
+   botao("Repetir: "+(a.loop?"sim":"não"),()=>{a.loop=!a.loop;salvar();animador()}),
+   el("p",{className:"mu",textContent:`No script: animar("${nome}")`})]:[]))}
+ABAS.splice(3,0,"Animar");
+const pn=painel;painel=()=>{pn();if(!P||jogo)return;if(aba==="Animar")animador();else if(boneco_)previa(false)};
+const ab=abrir;abrir=p=>{previa(false);nome="";ab(p)};
+
+/* Importar e duplicar em grade */
+function trazer(){const i=el("input",{type:"file",multiple:true,accept:".sky,.txt,.json,.skyjogo",onchange:async()=>{let erros=[];marcar();
+ for(const f of i.files)try{const t=await f.text();if(/\.(sky|txt)$/i.test(f.name)){novoScript(f.name.replace(/\.\w+$/,""),"sky",t);continue}
+  const p=JSON.parse(t),ok=p.objs.filter(o=>Object.hasOwn(TIPOS,o.t)&&[o.p,o.s,o.r].every(v=>v?.length===3&&v.every(Number.isFinite)));
+  P.objs.push(...ok.map(o=>({...o,id:uid()})));Object.assign(P.anims||={},p.anims)}catch{erros.push(f.name)}
+ redesenhar();salvar();painel();if(erros.length)alert("Não importei: "+erros.join(", "))}});i.click()}
+function grade_(){const o=achar(sel);if(!o)return alert("Selecione uma peça.");const q=+prompt("Quantas cópias em fila?",5);if(!(q>0))return;marcar();
+ for(let i=1;i<=Math.min(q,200);i++){const c=structuredClone(o);c.id=uid();c.p[0]+=o.s[0]*i;P.objs.push(c);desenhar(c)}salvar()}
+const br=barra;barra=()=>{br();if(!jogo)$("#barra").append(botao("⇧ Importar",trazer),botao("▦ Fila",grade_),botao("⛅",()=>{salvar();location.href=SITE}));if($("#barra").lastChild&&!jogo)$("#barra").prepend($("#barra").lastChild)};
+})();
 </script>
 </body></html>
