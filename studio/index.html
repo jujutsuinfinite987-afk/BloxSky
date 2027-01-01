@@ -469,6 +469,7 @@ function iniciar3D(){
 const achar=id=>P?.objs.find(o=>o.id===id);
 function ceu(n){const c=CEUS[n]||CEUS.dia;cena3.background=new T.Color(c[0]);cena3.fog=new T.Fog(c[0],150,700);luzH.intensity=c[1]*.8;luzD.intensity=c[1]*.45}
 function sincronizar(o){const m=malhas.get(o.id);if(!m)return;m.position.fromArray(o.p);m.scale.fromArray(o.s);m.rotation.set(...o.r.map(x=>x*Math.PI/180))}
+function liberar(g){g?.traverse(x=>{x.geometry?.dispose();for(const m of [].concat(x.material||[])){m.map?.dispose();m.dispose()}})}
 function desenhar(o){const v=malhas.get(o.id);if(v){cena3.remove(v);v.traverse(q=>{q.geometry?.dispose();q.material?.dispose()})}const m=malha(o);malhas.set(o.id,m);cena3.add(m);sincronizar(o);if(sel===o.id&&!jogo&&giz.object)giz.attach(m)}
 function redesenhar(){giz.detach();malhas.forEach(m=>cena3.remove(m));malhas.clear();P.objs.forEach(desenhar);ceu(P.ceu);if(!achar(sel))sel=null;selecionar(sel)}
 let modo="sel";
@@ -478,7 +479,7 @@ function ajustarSnap(){giz.setTranslationSnap(snap||null);giz.setRotationSnap(sn
 const marcar=()=>{hist.push(JSON.stringify(P.objs));if(hist.length>40)hist.shift()};
 const desfazer=()=>{if(jogo||!hist.length)return;P.objs=JSON.parse(hist.pop());redesenhar();salvar()};
 function adicionar(t){if(jogo)return;marcar();const a=orb.target,o=novaPeca(t,[Math.round(a.x),TIPOS[t][1][1]/2,Math.round(a.z)]);P.objs.push(o);desenhar(o);selecionar(o.id);salvar()}
-function apagar(id){const i=P.objs.findIndex(o=>o.id===id);if(i<0)return;if(!jogo)marcar();P.objs.splice(i,1);cena3.remove(malhas.get(id));malhas.delete(id);if(sel===id)selecionar(null);if(!jogo){salvar();painel()}}
+function apagar(id){const i=P.objs.findIndex(o=>o.id===id);if(i<0)return;if(!jogo)marcar();P.objs.splice(i,1);liberar(malhas.get(id));cena3.remove(malhas.get(id));malhas.delete(id);if(sel===id)selecionar(null);if(!jogo){salvar();painel()}}
 function duplicar(){const o=achar(sel);if(!o||jogo)return;marcar();const c=structuredClone(o);c.id=uid();c.p[0]+=c.s[0];P.objs.push(c);desenhar(c);selecionar(c.id);salvar()}
 /* ================= JOGAR ================= */
 function meia(o){const e=new T.Euler(...o.r.map(x=>x*Math.PI/180)),m=new T.Matrix4().makeRotationFromEuler(e).elements,b=o.t==="arvore"?[o.s[0]*.25,o.s[1],o.s[2]*.25]:o.s,s=b.map((v,i)=>v*(o.cx?.[i]??1));return[0,1,2].map(i=>(Math.abs(m[i])*s[0]+Math.abs(m[i+4])*s[1]+Math.abs(m[i+8])*s[2])/2)}
@@ -1211,6 +1212,30 @@ const escolherTemplate=()=>modal(el("h2",{textContent:"Escolha um template"}),el
 function importar(e){const f=e.target.files[0];if(!f||f.size>1e7)return;f.text().then(t=>{const p=JSON.parse(t);
  if(!Array.isArray(p.objs)||!Array.isArray(p.arquivos)||!p.objs.every(o=>Object.hasOwn(TIPOS,o.t)&&[o.p,o.s,o.r].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))))throw 0;
  p.id=uid();p.nome=String(p.nome||"Importado");p.arquivos=p.arquivos.map(a=>({nome:String(a.nome),tipo:"sky",codigo:String(a.codigo||""),blocos:[]}));grava(chave(),[p,...projetos()]);menu("Projetos")}).catch(()=>alert("Arquivo inválido."))}
+/* atualizar um projeto existente sem trocar o id (mantém publicação e contas) */
+function atualizarProjeto(alvo){const aviso=el("small",{className:"mu"});const i=el("input",{type:"file",onchange:async()=>{const f=i.files[0];if(!f)return;aviso.textContent="Lendo o arquivo…";
+ try{if(f.size>1e7)throw Error("maior que 10 MB");const n=JSON.parse(await f.text());
+  if(!Array.isArray(n.objs)||!Array.isArray(n.arquivos)||!n.objs.every(o=>Object.hasOwn(TIPOS,o.t)&&[o.p,o.s,o.r].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))))throw Error("não é um .skyjogo");
+  n.arquivos=n.arquivos.map(a=>({nome:String(a.nome),tipo:"sky",codigo:String(a.codigo||""),pai:a.pai,lado:a.lado,blocos:[]}));
+  const novo={...n,id:alvo.id,nome:alvo.nome,pub:alvo.pub,template:alvo.template,mudou:Date.now()};
+  if(!grava(chave(),projetos().map(p=>p.id===alvo.id?novo:p)))throw Error("sem espaço no aparelho");
+  menu("Projetos");alert(alvo.pub?"Atualizado. Agora toque em Atualizar e publique.":"Atualizado.")}
+ catch(e){aviso.textContent="Não deu para trocar: "+e.message;i.value=""}}});
+ i.style.cssText="width:100%;max-width:100%;font-size:13px";
+ return el("label",{className:"mu",onclick:e=>e.stopPropagation()},"Trocar por arquivo",i,aviso)}
+
+/* apaga o jogo do catálogo, do banco e do aparelho */
+const MUNDO=(id,c)=>`https://firestore.googleapis.com/v1/projects/jogos-sky/databases/(default)/documents/jogos/${id}/${c}?key=AIzaSyAnsjQ8JommImOJIAgY0xLV3mPbxS6SXzE`;
+async function apagarJogo(p){if(!confirm("Apagar "+p.nome+" para sempre? Some do catálogo e não dá para desfazer."))return;
+ try{if(p.pub){const id=p.pub.id;for(const c of["skytudio_jogos","skytudio_dados"])await nuvem(c,id,{method:"DELETE"});
+   try{await fetch(MUNDO(id,"mundo/dados"),{method:"DELETE"});const r=await fetch(MUNDO(id,"saves")+"&pageSize=300",{cache:"no-store"});if(r.ok)for(const d of(await r.json()).documents||[])await fetch(MUNDO(id,"saves/"+d.name.split("/").pop()),{method:"DELETE"})}catch{}
+   localStorage.removeItem("skytudio_cache_"+id)}
+  for(const k of Object.keys(localStorage))if(k.startsWith("skytudio_dados_"+p.id+"_"))localStorage.removeItem(k);
+  grava(chave(),projetos().filter(x=>x.id!==p.id));menu("Projetos")}
+ catch(e){alert("O jogo não foi apagado: "+e.message)}}
+
+
+
 function menu(secao){
  tela("menu");const nav=$("#menu nav"),c=$("#conteudo");
  nav.replaceChildren(...["Projetos","Ganhos","Configurações","Manual","Conta"].map(s=>botao({Projetos:"📂 ",Ganhos:"💰 ",Configurações:"⚙️ ",Manual:"📘 ",Conta:"👤 "}[s]+s,()=>menu(s),s===secao?"on":"")));
@@ -1220,7 +1245,8 @@ function menu(secao){
   el("div",{className:"grade"},el("div",{className:"card",onclick:escolherTemplate},el("i",{textContent:"＋"}),el("b",{textContent:"Novo jogo"})),
    ...projetos().map(p=>el("div",{className:"card",onclick:()=>abrir(p)},el("i",{textContent:TEMPLATES[p.template]?.[0]||"🎮"}),el("b",{textContent:p.nome}),el("small",{textContent:new Date(p.mudou||Date.now()).toLocaleDateString("pt-BR")}),
     p.pub&&painelOnline(p),p.pub&&botao("Atualizar",e=>{e.stopPropagation();abrir(p);telaPublicar()}),
-    botao("Apagar",e=>{e.stopPropagation();if(confirm("Apagar "+p.nome+"?")){grava(chave(),projetos().filter(x=>x.id!==p.id));menu("Projetos")}})))));
+    atualizarProjeto(p),
+    botao("Apagar",e=>{e.stopPropagation();apagarJogo(p)})))));
  if(secao==="Projetos")acompanhar();
  else if(secao==="Configurações"){
   const item=(rot,chv,tipo,extra={})=>{const muda=e=>{const t=e.target;CFG[chv]=tipo==="checkbox"?t.checked:tipo==="range"?+t.value:t.value;aplicarCfg()};
@@ -1535,7 +1561,7 @@ async function tocar(n,loop,vol){const d=P.sons?.[n];if(!d)return null;const c=a
 const calar=()=>{pedido++;mus?.stop();mus=null};
 
 let R=null;
-function fim(){if(!R)return;calar();R.btn.remove();for(const q of R.fx)cena3.remove(q.m);if(R.tempo)cena3.remove(R.tempo);R=null}
+function fim(){if(!R)return;calar();R.btn.remove();for(const q of R.fx)liberar(q.m);cena3.remove(q.m);if(R.tempo)cena3.remove(R.tempo);R=null}
 function sair(){const r=R;if(!r?.car)return;const J=r.B.jogador,s=r.car.s;Object.assign(J,r.antes);J.mover_x=J.mover_z=0;r.j.pos[0]+=Math.cos(r.car.r[1]*RAD)*(s[0]/2+1.5);r.j.pos[2]-=Math.sin(r.car.r[1]*RAD)*(s[0]/2+1.5);r.car=null}
 function entrar(o){const r=R,J=r.B.jogador;r.car=o;r.v=0;r.antes={andar:J.andar,velocidade:J.velocidade,gravidade:J.gravidade};J.andar=false;r.j.pos=[o.p[0],o.p[1]-o.s[1]/2+.1,o.p[2]]}
 const acao=()=>{if(R)R.car?sair():R.perto&&entrar(R.perto)};
@@ -1571,7 +1597,7 @@ jogar=()=>{if(jogo){fim();return jg()}jg();const j=jogo,passo=j.passo,parar_=j.p
   if(o){o.p=[j.pos[0],j.pos[1]+o.s[1]/2,j.pos[2]];sincronizar(o);j.heroi.rotation.y=o.r[1]*RAD;const pe=j.heroi.children[0].children.filter(c=>c.isGroup);pe[2].rotation.x=pe[3].rotation.x=-1.5}
   r.perto=o?null:P.objs.find(q=>q.t==="veiculo"&&Math.hypot(q.p[0]-j.pos[0],q.p[2]-j.pos[2])<q.s[2]/2+3&&Math.abs(q.p[1]-j.pos[1])<6)||null;
   r.btn.hidden=!o&&!r.perto;r.btn.textContent=o?"⏏ Sair":"🚗 Entrar";if(o&&VEI[o.m][4])r.btn.textContent="⏏ Sair (PULAR sobe)";
-  for(const q of[...r.fx]){q.t-=dt;q.v[1]-=q.g*dt;q.m.position.x+=q.v[0]*dt;q.m.position.y+=q.v[1]*dt;q.m.position.z+=q.v[2]*dt;if(q.t<=0){cena3.remove(q.m);r.fx.splice(r.fx.indexOf(q),1)}}
+  for(const q of[...r.fx]){q.t-=dt;q.v[1]-=q.g*dt;q.m.position.x+=q.v[0]*dt;q.m.position.y+=q.v[1]*dt;q.m.position.z+=q.v[2]*dt;if(q.t<=0){liberar(q.m);cena3.remove(q.m);r.fx.splice(r.fx.indexOf(q),1)}}
   if(r.tempo){r.tempo.position.set(j.pos[0],j.pos[1]-5,j.pos[2]);const a=r.tempo.geometry.attributes.position;for(let i=1;i<2400;i+=3){a.array[i]-=r.tempo.queda*dt;if(a.array[i]<0)a.array[i]+=40}a.needsUpdate=true}}};
 if(!studio)return;
 
@@ -1630,6 +1656,19 @@ ambiente=j=>{const B=antes(j),eu=String((typeof conta!=="undefined"&&conta?.nome
  B.tag=(nick,texto,cor="#7dd3fc")=>{const k=limpo(nick);texto?tags.set(k,[String(texto).slice(0,18),String(cor)]):tags.delete(k);repintar()};
  B.nametag=(texto,cor)=>B.tag(eu,texto,cor);
  B.nametag_mostrar=v=>{minha.visible=limpo(eu)===DONO||!!v};
+ return B};
+
+/* nametag dos bichos: [Nome] [$/s] [Raridade] */
+const CORES_RARIDADE={Comum:"#d1d5db",Raro:"#3b9dff","Épico":"#c06bff","Lendário":"#ffd21f","Mítico":"#ff4d4d",Deus:"#ff8a1f",Secreto:"#2ee6c5",OG:"#ff5fd2"};
+const curto=v=>v>=1e9?+(v/1e9).toFixed(1)+"B":v>=1e6?+(v/1e6).toFixed(1)+"M":v>=1e3?+(v/1e3).toFixed(1)+"K":String(v);
+NATIVOS.add("placa_bicho");const antesBicho=ambiente;
+ambiente=j=>{const B=antesBicho(j);if(!j)return B;
+ B.placa_bicho=(nome,renda,raridade)=>{const c=document.createElement("canvas");c.width=1024;c.height=96;const g=c.getContext("2d"),cor=CORES_RARIDADE[raridade]||"#fff";
+  const p=[["["+nome+"] ",cor],["[$"+curto(+renda)+"/s] ","#6ee75a"],["["+raridade+"]",cor]];g.font="bold 46px system-ui,sans-serif";g.textBaseline="middle";
+  const w=p.reduce((a,q)=>a+g.measureText(q[0]).width,0),e=Math.min(1,1000/w);g.translate(512-w*e/2,50);g.scale(e,1);g.fillStyle="#000b";g.fillRect(-10,-38,w+20,76);
+  let x=0;for(const[t,k]of p){g.fillStyle=k;g.fillText(t,x,0);x+=g.measureText(t).width}
+  const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),transparent:true}));s.scale.set(13,1.22,1);
+  return{posicao(x,y,z){if(!s.parent)j.heroi.parent?.add(s);s.position.set(+x,+y,+z)},destruir(){s.parent?.remove(s);s.material.map.dispose();s.material.dispose()}}};
  return B};
 
 /* tutorial simples */
@@ -2154,7 +2193,7 @@ const icone='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke=
 const soltar=()=>{travado=false;cam.clearViewOffset()};
 const alternar=()=>{travado=!travado;if(btn)btn.style.background=travado?"#16a34a":"#000a";if(!travado)cam.clearViewOffset()};
 /* fica reto, centralizado em cima do PULAR */
-const posicionar=()=>{const p=$("#pular"),u=$("#jogoUI");if(!btn||!u)return;const R=u.getBoundingClientRect(),q=p?.getBoundingClientRect();
+const posicionar=()=>{const p=$("#pular"),u=$("#jogoUI");if(!btn||!u)return;if(!btn.isConnected)u.append(btn);const R=u.getBoundingClientRect(),q=p?.getBoundingClientRect();
  if(q?.width){btn.style.left=Math.round(q.left-R.left+(q.width-56)/2)+"px";btn.style.top=Math.round(q.top-R.top-68)+"px"}else{btn.style.left=Math.round(R.width-90)+"px";btn.style.top=Math.round(R.height-200)+"px"}};
 const amb=ambiente;
 ambiente=j=>{const B=amb(j);Object.defineProperties(B.jogador,{travado:{get:()=>travado,configurable:true},olhar_x:{get:()=>olhar().x,configurable:true},olhar_z:{get:()=>olhar().z,configurable:true}});return B};
@@ -2162,7 +2201,7 @@ const jg=jogar;
 jogar=()=>{if(jogo){soltar();btn?.remove();return jg()}
  jg();const j=jogo;if(!j)return;soltar();
  btn?.remove();btn=document.createElement("button");btn.innerHTML=icone;btn.setAttribute("aria-label","Trava shift");
- btn.style.cssText="position:absolute;width:56px;height:56px;padding:0;margin:0;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff8;background:#000a;z-index:30;touch-action:none;pointer-events:auto;transform:none";
+ btn.style.cssText="position:absolute;width:56px;height:56px;padding:0;margin:0;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff8;background:#000a;z-index:90;touch-action:none;pointer-events:auto;transform:none";
  btn.onpointerdown=e=>{e.preventDefault();e.stopPropagation();alternar()};$("#jogoUI").append(btn);posicionar();
  const passo=j.passo;
  j.passo=dt=>{passo(dt);if(jogo!==j)return;posicionar();const h=j.heroi;h.rotation.order="YXZ";
