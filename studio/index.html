@@ -257,17 +257,17 @@ function boneco(cores){
 "use strict";
 /* ================= LINGUAGEM .SKY ================= */
 const semAcento=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-const RESERVADAS=new Set("variavel funcao retornar se entao senao senaose fim enquanto faca repetir vezes para de ate passo cada em quando esperar parar continuar e ou nao verdadeiro falso nulo".split(" "));
+const RESERVADAS=new Set("variavel funcao retornar se entao senao senaose fim enquanto faca repetir vezes para de ate passo cada em quando esperar parar continuar e ou nao verdadeiro falso nulo tentar capturar".split(" "));
 const NATIVOS=new Set("jogador controle tecla jogadores peca criar falar escrever aleatorio arredondar piso raiz seno cosseno absoluto minimo maximo tamanho adicionar remover texto numero distancia som placar vencer perder salvar carregar ceu tela tempo".split(" "));
 function lexar(src){
- const re=/([ \t\r]+)|((?:#|\/\/)[^\n]*)|(\n)|(\d+(?:\.\d+)?)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|([\p{L}_][\p{L}\p{N}_]*)|(==|!=|<=|>=|\+=|-=|\*=|\/=|[-+*\/%<>=()\[\],.;])/uy;
+ const re=/([ \t\r]+)|((?:#|\/\/)[^\n]*)|(\n)|(\d+(?:\.\d+)?)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|([\p{L}_][\p{L}\p{N}_]*)|(==|!=|<=|>=|\+=|-=|\*=|\/=|[-+*\/%<>=()\[\]{}:,.;])/uy;
  const t=[];let l=1,i=0,nivel=0;
  while(i<src.length){re.lastIndex=i;const m=re.exec(src);if(!m)throw Error(`Linha ${l}: não entendi "${src[i]}"`);i=re.lastIndex;
   if(m[3]){if(!nivel)t.push({k:"nl",v:"\n",l});l++}
   else if(m[4])t.push({k:"num",v:m[4],l});
   else if(m[5])t.push({k:"str",v:m[5].slice(1,-1).replace(/\\(.)/g,(_,c)=>c==="n"?"\n":c),l});
   else if(m[6]){const s=semAcento(m[6]).toLowerCase();t.push(RESERVADAS.has(s)?{k:"kw",v:s,l}:{k:"id",v:m[6],l})}
-  else if(m[7]){if("([".includes(m[7]))nivel++;if(")]".includes(m[7]))nivel--;t.push(m[7]===";"?{k:"nl",v:";",l}:{k:"op",v:m[7],l})}}
+  else if(m[7]){if("([{".includes(m[7]))nivel++;if(")]}".includes(m[7]))nivel--;t.push(m[7]===";"?{k:"nl",v:";",l}:{k:"op",v:m[7],l})}}
  t.push({k:"fim",v:"",l});return t;
 }
 /* Compila .sky para um gerador JavaScript (assim "esperar" funciona) */
@@ -291,6 +291,8 @@ function compilar(src){
   if(pega("verdadeiro"))return"true";if(pega("falso"))return"false";if(pega("nulo"))return"null";
   if(pega("(")){const e=expr();exige(")");return`(${e})`}
   if(pega("["))return`[${lista("]")}]`;
+  if(pega("{")){const ps=[];pula();if(!eh("}"))do{pula();const m=t[p];if(!["id","kw","str"].includes(m.k))erro("esperava um nome no dicionário");p++;exige(":");pula();ps.push(`[${JSON.stringify(m.v)},${expr()}]`);pula()}while(pega(","));pula();exige("}");return`B.dic([${ps}])`}
+  if(pega("funcao")){exige("(");const a=[];if(!eh(")"))do{a.push(param())}while(pega(","));exige(")");const s=laco;laco=0;const c=local(a,bloco);laco=s;return`(function*(${a}){${c}})`}
   if(k.k==="id"){p++;return nome(k.v)}
   erro(`não esperava "${k.v.trim()||"fim da linha"}"`)}
  function posfixo(){let e=primario(),alvo=null;
@@ -313,6 +315,7 @@ function compilar(src){
   if(pega("se")){let s=L;for(;;){const c=expr();pega("entao");s+=`if(${c}){${corpo(["fim","senao","senaose"])}}`;
      if(pega("senaose")||(eh("senao")&&t[p+1].v==="se"&&(p+=2))){s+="else ";continue}
      if(pega("senao"))s+=`else{${corpo()}}`;exige("fim");return s+"\n"}}
+  if(pega("tentar")){const c=corpo(["capturar"]);exige("capturar");const v=novo(),x="e"+aux++;return L+`try{${c}}catch(${x}){${v}=String(${x}.message);\n${bloco()}}\n`}
   if(pega("enquanto")){const c=expr();pega("faca");return L+`while(${c}){${freio}\n${dentro()}}\n`}
   if(pega("repetir")){const n=expr(),i="i"+aux++;pega("vezes");return L+`for(let ${i}=0,n${i}=${n};${i}<n${i};${i}++){${freio}\n${dentro()}}\n`}
   if(pega("para")){if(pega("cada")){const v=novo();exige("em");const l=expr();pega("faca");return L+`for(${v} of [...${l}]){${freio}\n${dentro()}}\n`}
@@ -515,10 +518,22 @@ function ambiente(j){
    vida:100,velocidade:16,pulo:28,gravidade:60,pulos:1,andar:true,mover_x:0,mover_z:0,camera:26,primeira_pessoa:false,nome:conta.nome,
    get no_chao(){return !!j?.chao},empurrar(x=0,y=0,z=0){if(j){j.imp=[+x||0,+z||0];j.vy+=+y||0;if(+y>0)j.chao=null}},
    teleportar(x,y,z){if(j){j.pos=[+x,+y,+z];j.vy=0}},matar(){this.vida=0},renascer(){j?.renascer()},machucar(n){this.vida-=+n||0}}};
+ B.dic=ps=>Object.fromEntries(ps.map(([k,v])=>[proibido(k),v]));
+ const grande=l=>{if(l.length>1e4)throw Error("lista grande demais");return l};
+ B.util={get delta(){return j?.dt??0},
+  *mapear(l,f){const r=[];for(const x of grande([...l]))r.push(yield* B.C(f,null,[x]));return r},
+  *filtrar(l,f){const r=[];for(const x of grande([...l]))if(yield* B.C(f,null,[x]))r.push(x);return r},
+  *procurar(l,f){for(const x of grande([...l]))if(yield* B.C(f,null,[x]))return x;return null},
+  *reduzir(l,f,a){for(const x of grande([...l]))a=yield* B.C(f,null,[a,x]);return a},
+  *ordenar(l,f){const r=[];for(const x of grande([...l]))r.push([f?yield* B.C(f,null,[x]):x,x]);return r.sort((a,b)=>a[0]>b[0]?1:a[0]<b[0]?-1:0).map(q=>q[1])},
+  contem:(l,x)=>l.includes(x),separar:(t,s=" ")=>grande(String(t).split(String(s))),juntar:(l,s="")=>l.join(String(s)),
+  substituir:(t,a,b)=>String(t).split(String(a)).join(String(b)),maiusculas:t=>String(t).toUpperCase(),minusculas:t=>String(t).toLowerCase(),
+  fatiar:(l,a,b)=>l.slice(a,b),chaves:o=>Object.keys(o),lancar:m=>{throw Error(String(m))}};
  return B;
 }
+NATIVOS.add("util");
 function elemento(tag,t,c,f){if($("#gui").children.length>150)throw Error("interface com itens demais");c=corSegura(c);f=corSegura(f);const e=el(tag,{textContent:String(t)});if(c)e.style.color=c;if(f)e.style.background=f;else if(tag==="div")e.style.cssText+=";background:#0008;color:"+(c||"#fff")+";padding:6px 10px;border-radius:8px";$("#gui").append(e);return e}
-function juntar(p){let n=1;const partes=[];const codigo=p.arquivos.map(a=>{partes.push([n,a.nome]);n+=a.codigo.split("\n").length;return a.codigo}).join("\n");return{codigo,partes}}
+function juntar(p){let n=1;const partes=[];const codigo=p.arquivos.map(a=>{partes.push([n,a.nome]);const c=/\.js$/i.test(a.nome)?a.codigo.replace(/[^\n]/g,""):a.codigo;n+=c.split("\n").length;return c}).join("\n");return{codigo,partes}}
 function ondeErro(p,msg,linha){msg=msg.replace(/v_([\p{L}\p{N}_]+) is not defined/u,'não conheço "$1" aqui (foi criada dentro de outra função ou evento)');const m=msg.match(/^Linha (\d+): (.*)/s),l=m?+m[1]:linha;if(!l)return msg;const par=juntar(p).partes.filter(x=>x[0]<=l).pop();return`${par[1]} linha ${l-par[0]+1}: ${m?m[2]:msg}`}
 function jogar(){
  if(jogo)return parar();
@@ -534,7 +549,7 @@ function jogar(){
  j.renascer=()=>{j.pos=[...volta];j.vy=0;B.jogador.vida=100};j.renascer();
  j.clique=id=>{const o=id&&achar(id);if(o)for(const e of j.eventos)if(e.ev==="clicar"&&e.arg===o.n)j.rodar(e.fn(new Ref(o)))};
  j.passo=dt=>{
-  j.t+=dt;
+  j.t+=dt;j.dt=dt;
   for(const q of [...j.tarefas])if(!q.fim&&q.em<=j.t)avancar(q);
   j.tarefas=j.tarefas.filter(q=>!q.fim);
   for(const e of j.eventos)if(e.ev==="sempre"&&(!e.vivo||e.vivo.fim))e.vivo=j.rodar(e.fn());
@@ -572,6 +587,7 @@ function jogar(){
  orb.enablePan=false;orb.target.set(volta[0],volta[1]+4,volta[2]);cam.position.set(volta[0],volta[1]+14,volta[2]+26);barra();
  try{B.l=0;j.rodar(programa(juntar(P).codigo)(B))}catch(e){erro(e)}
  for(const e of j.eventos)if(e.ev==="iniciar")j.rodar(e.fn());
+ if(P.arquivos.some(a=>/\.js$/i.test(a.nome)))log("⚠️ Arquivos .js não rodam mais. Passe para .sky na aba Converter.");
 }
 const parar=()=>jogo?.parar();
 addEventListener("keydown",e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase();teclas[k]=true;
@@ -649,7 +665,7 @@ async function comprimir(fonte,larg,alt,limite){
 /* ================= PUBLICAR (Firestore) ================= */
 const NUVEM="https://firestore.googleapis.com/v1/projects/star-super-v2/databases/(default)/documents",NKEY="AIzaSyDxnSJSTHuEnmzMZj-z-1YiTEo8cLLGbKk";
 const urlDoc=(c,id)=>`${NUVEM}/${c}/${id}?key=${NKEY}`;
-async function nuvem(c,id,opc){const r=await fetch(urlDoc(c,id),{cache:"no-store",...opc});if(r.status===404)return null;
+async function nuvem(c,id,opc,mascara){const r=await fetch(urlDoc(c,id)+(mascara?"&updateMask.fieldPaths="+mascara+"&currentDocument.exists=true":""),{cache:"no-store",...opc});if(r.status===404)return null;
  if(!r.ok)throw Error(r.status===403?"O Firestore recusou (403). Adicione as regras do arquivo REGRAS-FIRESTORE.txt.":"Firestore respondeu "+r.status);return r.json()}
 const gravarNuvem=(c,id,campos)=>nuvem(c,id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({fields:campos})});
 const txt=v=>({stringValue:String(v)}),num=v=>({integerValue:String(Math.floor(v))});
@@ -657,24 +673,64 @@ function fotoDoMapa(){if(sel)selecionar(null);grade.visible=false;rend.render(ce
 function telaPublicar(){
  if(jogo)return;const info=P.pub||{};let foto=info.foto||"";
  const nome=el("input",{value:info.nome||P.nome,maxLength:40}),desc=el("textarea",{value:info.desc||"",maxLength:400,rows:3,placeholder:"Descrição"}),
-  max=el("select",{},...[10,5,2,1].map(n=>el("option",{value:n,textContent:n===1?"1 jogador (solo, não usa servidor)":`${n} jogadores (${10/n} sala${n<10?"s":""} por servidor)`,selected:n===(info.max||10)}))),
+  max=el("select",{},...[10,5,2].map(n=>el("option",{value:n,textContent:`${n} jogadores (${10/n} sala${n<10?"s":""} por servidor)`,selected:n===(info.max>1?info.max:10)}))),
   prev=el("img",{src:foto,style:"max-width:100%;border-radius:8px"}),tam=el("small",{className:"mu"}),estado=el("p",{className:"erro"});
  const usar=async f=>{try{foto=await comprimir(f,320,180,14000);prev.src=foto;tam.textContent=`${(foto.length/1024).toFixed(1)} KB`}catch{estado.textContent="Não consegui ler essa imagem."}};
- const enviar=botao("Publicar",async()=>{
+ const enviar=botao(info.id?"Atualizar":"Publicar",async()=>{
   enviar.disabled=true;estado.textContent="Publicando…";
   try{
    if(!nome.value.trim())throw Error("Dê um nome ao jogo.");if(!foto)throw Error("Escolha uma foto.");
    try{compilar(juntar(P).codigo)}catch(e){throw Error(ondeErro(P,e.message))}
    const dados=JSON.stringify({id:P.id,ceu:P.ceu,objs:P.objs,anims:P.anims,modelos:P.modelos,sons:P.sons,arquivos:P.arquivos.map(a=>({nome:a.nome,codigo:a.codigo}))});
-   if(new Blob([dados]).size>950000)throw Error("Jogo grande demais para publicar (máx. 950 KB).");
+   if(new Blob([dados]).size>1048000)throw Error("Jogo grande demais para publicar (máx. 1 MB).");
    let id=info.id;const velho=id&&await nuvem("skytudio_jogos",id);
    if(!id||velho&&velho.fields?.autor?.stringValue!==conta.id)id=uid()+uid();
    await gravarNuvem("skytudio_dados",id,{d:txt(dados),autor:txt(conta.id)});
-   await gravarNuvem("skytudio_jogos",id,{nome:txt(nome.value.trim()),desc:txt(desc.value.trim()),foto:txt(foto),max:num(+max.value),autor:txt(conta.id),autorNome:txt(conta.nome),ts:num(Date.now())});
+   await gravarNuvem("skytudio_jogos",id,{nome:txt(nome.value.trim()),desc:txt(desc.value.trim()),foto:txt(foto),max:num(+max.value),autor:txt(conta.id),autorNome:txt(conta.nome),ts:num(Date.now()),...(velho?.fields?.passes&&id===info.id?{passes:velho.fields.passes}:{})});
    P.pub={id,nome:nome.value.trim(),desc:desc.value.trim(),max:+max.value,foto};salvar();estado.textContent="Publicado! Já aparece no BloxSky.";
   }catch(e){estado.textContent=e.message}enviar.disabled=false},"pri");
  const tirar=info.id&&botao("Despublicar",async()=>{if(!confirm("Tirar o jogo do BloxSky?"))return;try{for(const c of["skytudio_jogos","skytudio_dados"])await nuvem(c,info.id,{method:"DELETE"});delete P.pub;salvar();fechar()}catch(e){estado.textContent=e.message}});
  modal(el("h2",{textContent:"🚀 Publicar no BloxSky"}),el("label",{textContent:"Nome"}),nome,desc,el("label",{textContent:"Máximo de jogadores por sala"}),max,el("label",{textContent:"Foto"}),el("input",{type:"file",accept:"image/*",onchange:e=>e.target.files[0]&&usar(e.target.files[0])}),botao("📸 Usar a vista atual do mapa",()=>usar(fotoDoMapa())),prev,tam,estado,el("div",{className:"linha"},enviar,tirar));
+}
+/* gamepass.Nome = preço em SC$ */
+NATIVOS.add("gamepass");
+{const amb=ambiente;ambiente=j=>{const B=amb(j);B.gamepass=Object.fromEntries((P?.passes||[]).map(g=>[g.chave,g.preco]));return B}}
+/* ================= ONLINE E GANHOS ================= */
+const lerPasses=d=>{try{const l=JSON.parse(d?.fields?.passes?.stringValue||"[]");return Array.isArray(l)?l:[]}catch{return[]}};
+async function salasAtivas(){let pg="",docs=[];do{const r=await fetch(`${NUVEM}/servidores?pageSize=300&key=${NKEY}${pg&&"&pageToken="+encodeURIComponent(pg)}`,{cache:"no-store"});if(!r.ok)throw Error("sem diretório");const d=await r.json();docs.push(...d.documents||[]);pg=d.nextPageToken||""}while(pg);
+ return docs.map(d=>Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,v.stringValue??+(v.integerValue??v.doubleValue)]))).filter(d=>d.tipo==="skysala"&&Date.now()-d.ts<120000)}
+let relogio;
+function painelOnline(p){
+ const e=el("small",{textContent:"Verificando…"});e.dataset.jogo=p.pub.id;e.dataset.max=p.pub.max;return e}
+async function atualizarOnline(){
+ const alvos=[...document.querySelectorAll("#conteudo [data-jogo]")];if(!alvos.length||$("#menu").offsetParent===null)return;
+ const salas=await salasAtivas().catch(()=>null);
+ for(const e of alvos){try{
+  if(!await nuvem("skytudio_jogos",e.dataset.jogo)){e.textContent="⚪ Fora do ar";continue}
+  const m=salas?.filter(x=>x.jogo===e.dataset.jogo);
+  e.textContent=m?`🟢 Online · ${m.length} servidor(es) · ${m.reduce((t,x)=>t+(x.jog||0),0)} jogando`:"🟢 Online (servidores indisponíveis)";
+ }catch{e.textContent="Sem conexão"}}
+}
+function acompanhar(){clearInterval(relogio);atualizarOnline();relogio=setInterval(atualizarOnline,20000)}
+function telaGanhos(c){
+ const pubs=projetos().filter(p=>p.pub);
+ c.replaceChildren(el("h2",{textContent:"Ganhos"}),el("p",{className:"mu",textContent:pubs.length?"Crie gamepasses em SC$. A venda dentro do jogo ainda não está ativa, então ainda não há ganhos.":"Publique um jogo para criar gamepasses."}),
+  ...pubs.map(p=>{
+   const lista=el("div",{textContent:"Carregando…"}),estado=el("p",{className:"erro"}),
+    nome=el("input",{placeholder:"Nome (ex.: VIP)",maxLength:24}),preco=el("input",{type:"number",min:1,max:100000,placeholder:"Preço em SC$"});
+   let passes=null;
+   const guardarLocal=()=>grava(chave(),projetos().map(x=>x.id===p.id?{...x,passes}:x));
+   const mostrar=()=>lista.replaceChildren(...(passes.length?passes.map(g=>el("div",{className:"linha"},el("span",{textContent:`${g.nome}: ${g.preco} SC$  (gamepass.${g.chave})`}),botao("Apagar",()=>confirm("Apagar "+g.nome+"?")&&mudar(passes.filter(x=>x.chave!==g.chave))))):[el("small",{className:"mu",textContent:"Nenhum gamepass ainda."})]));
+   async function mudar(nova){estado.textContent="Salvando…";try{
+     await nuvem("skytudio_jogos",p.pub.id+"",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({fields:{passes:txt(JSON.stringify(nova))}})},"passes");
+     passes=nova;guardarLocal();mostrar();estado.textContent="Salvo."}catch(e){estado.textContent=e.message}}
+   const criar=botao("Criar gamepass",()=>{if(!passes)return;const n=nome.value.trim(),v=Math.floor(+preco.value),k=n.normalize("NFD").replace(/[^A-Za-z0-9]/g,"");
+     if(!/^[A-Za-z]/.test(k)||!(v>=1&&v<=100000))return void(estado.textContent="Use um nome começando com letra e preço de 1 a 100000 SC$.");
+     if(passes.length>=20||passes.some(g=>g.chave===k))return void(estado.textContent="Nome repetido ou limite de 20 gamepasses.");
+     mudar([...passes,{chave:k,nome:n,preco:v}])},"pri");
+   nuvem("skytudio_jogos",p.pub.id).then(d=>{if(!d){lista.textContent="Jogo fora do ar. Publique de novo.";return}passes=lerPasses(d);guardarLocal();mostrar()}).catch(e=>lista.textContent=e.message);
+   return el("div",{className:"caixa"},el("b",{textContent:p.pub.nome}),painelOnline(p),lista,nome,preco,criar,estado)}));
+ acompanhar();
 }
 /* ================= TEMPLATES ================= */
 const q=(t,x,y,z,o={})=>novaPeca(t,[x,y,z],o);
@@ -851,7 +907,7 @@ function painel(){
   const a=P.arquivos[arqAtual]||P.arquivos[arqAtual=0];
   if(!a)V.push(botao("+ Novo script",()=>novoScript("principal","sky"),"pri"));
   else{V.push(el("div",{className:"linha",style:"flex-wrap:nowrap"},el("select",{onchange:e=>{arqAtual=+e.target.value;painel()}},...P.arquivos.map((x,i)=>el("option",{value:i,textContent:x.nome,selected:i===arqAtual}))),
-    botao("✓",()=>{try{compilar(juntar(P).codigo);alert("Sem erros!")}catch(e){alert(ondeErro(P,e.message))}}),botao("✎",()=>{const n=prompt("Nome do arquivo",a.nome);if(n){a.nome=nomeLivre(n.replace(/\.sky$/,""),".sky");salvar();painel()}}),botao("🗑",()=>{if(confirm("Apagar "+a.nome+"?")){P.arquivos.splice(arqAtual,1);arqAtual=0;salvar();painel()}})));
+    botao("✓",()=>{try{compilar(juntar(P).codigo);alert("Sem erros!")}catch(e){alert(ondeErro(P,e.message))}}),botao("✎",()=>{const n=prompt("Nome do arquivo",a.nome);if(n){const x=/\.js$/i.test(a.nome)?".js":".sky";a.nome=nomeLivre(n.replace(/\.(sky|js)$/i,""),x);salvar();painel()}}),botao("🗑",()=>{if(confirm("Apagar "+a.nome+"?")){P.arquivos.splice(arqAtual,1);arqAtual=0;salvar();painel()}})));
    if(a.tipo==="blocos")V.push(...vistaBlocos(a));
    else V.push(el("textarea",{className:"cod",value:a.codigo,spellcheck:false,autocapitalize:"off",oninput:e=>{a.codigo=e.target.value;if(CFG.auto)salvar()},onkeydown:e=>{if(e.key==="Tab"){e.preventDefault();e.target.setRangeText("  ",e.target.selectionStart,e.target.selectionEnd,"end");a.codigo=e.target.value}}}))}
  }else if(aba==="Bibliotecas"){
@@ -873,82 +929,258 @@ function painel(){
  c.replaceChildren(...V);
 }
 /* ================= MANUAL ================= */
-function manual(){const d=el("div");d.innerHTML=`
-<h2>📘 Manual do .sky</h2><p>O .sky é a linguagem do Skytudio, toda em português. Escreva um comando por linha. Tudo que "abre" (se, quando, repetir, funcao…) termina com <b>fim</b>. Linha com <b>#</b> é comentário.</p>
-<h3>1. Primeiro jogo</h3><ol><li>Na aba <b>Toolbox</b>, coloque uma moeda.</li><li>Na aba <b>Script</b>, escreva:</li></ol>
-<pre>variavel pontos = 0
+Object.assign(BIBLIOTECAS,{
+ "listas":["Somar, média e embaralhar",`funcao somar(l)
+  retornar util.reduzir(l, funcao(a, b) retornar a + b fim, 0)
+fim
+funcao media(l)
+  retornar somar(l) / tamanho(l)
+fim
+funcao embaralhar(l)
+  retornar util.ordenar(l, funcao(x) retornar aleatorio(0, 1000000) fim)
+fim
+`],
+ "movimento suave":["Girar e mover suave",`funcao girar_suave(p, graus)
+  p.girar(0, graus * util.delta, 0)
+fim
+funcao ir_ate(p, x, y, z, segundos)
+  variavel passos = maximo(1, arredondar(segundos * 30))
+  variavel dx = (x - p.x) / passos
+  variavel dy = (y - p.y) / passos
+  variavel dz = (z - p.z) / passos
+  repetir passos vezes
+    p.mover(dx, dy, dz)
+    esperar segundos / passos
+  fim
+fim
+`]});
+Object.assign(BIBLIOTECAS,{
+ "voxel":["Mundo de cubinhos (estilo Minecraft)",`# Use dentro de "quando iniciar"
+se falso
+  variavel voxel_mapa
+fim
+funcao voxel_tam() retornar 4 fim
+funcao voxel_chave(x, y, z) retornar "v" + x + "_" + y + "_" + z fim
+funcao voxel_tirar(x, y, z)
+  se nao voxel_mapa
+    voxel_mapa = {}
+  fim
+  variavel k = voxel_chave(x, y, z)
+  se voxel_mapa[k]
+    voxel_mapa[k].destruir()
+    voxel_mapa[k] = nulo
+  fim
+fim
+funcao voxel_por(x, y, z, cor)
+  voxel_tirar(x, y, z)
+  variavel t = voxel_tam()
+  variavel b = criar("bloco", x * t, y * t + t / 2, z * t)
+  b.largura = t
+  b.altura = t
+  b.fundo = t
+  b.cor = cor
+  b.nome = "Voxel"
+  voxel_mapa[voxel_chave(x, y, z)] = b
+  retornar b
+fim
+funcao voxel_caixa(x, y, z, largura, altura, fundo, cor)
+  para i de 0 ate largura - 1
+    para j de 0 ate altura - 1
+      para k de 0 ate fundo - 1
+        voxel_por(x + i, y + j, z + k, cor)
+      fim
+    fim
+  fim
+fim
+funcao voxel_terreno(largura, fundo, altura)
+  para x de 0 ate largura - 1
+    para z de 0 ate fundo - 1
+      variavel h = arredondar((seno(x * 25) + cosseno(z * 30) + 2) / 4 * altura)
+      voxel_por(x, h, z, "verde")
+    fim
+    esperar 0
+  fim
+fim
+`],
+ "3d":["Formas e movimentos 3D (estilo Three.js)",`funcao tres_peca(tipo, x, y, z, largura, altura, fundo, cor)
+  variavel p = criar(tipo, x, y, z)
+  p.largura = largura
+  p.altura = altura
+  p.fundo = fundo
+  p.cor = cor
+  retornar p
+fim
+funcao tres_cubo(x, y, z, tam, cor)
+  retornar tres_peca("bloco", x, y, z, tam, tam, tam, cor)
+fim
+funcao tres_esfera(x, y, z, tam, cor)
+  retornar tres_peca("esfera", x, y, z, tam, tam, tam, cor)
+fim
+funcao tres_cilindro(x, y, z, largura, altura, cor)
+  retornar tres_peca("cilindro", x, y, z, largura, altura, largura, cor)
+fim
+funcao tres_anel(x, y, z, raio, quantos, cor)
+  variavel lista = []
+  repetir quantos vezes
+    variavel a = tamanho(lista) * 360 / quantos
+    adicionar(lista, tres_esfera(x + cosseno(a) * raio, y, z + seno(a) * raio, 2, cor))
+  fim
+  retornar lista
+fim
+# use estas duas dentro de "quando sempre"
+funcao tres_girar(p, velocidade)
+  p.girar(0, velocidade * util.delta, 0)
+fim
+funcao tres_orbitar(p, x, z, raio, velocidade)
+  p.posicao(x + cosseno(tempo * velocidade) * raio, p.y, z + seno(tempo * velocidade) * raio)
+fim
+`]});
+function manual(){const d=el("div"),t=`MANUAL DO .SKY (Skytudio) — para pessoas e IAs
 
-quando tocar "Moeda"
-  outra.destruir()     # a peça que você tocou
-  pontos += 1
-  placar("Pontos", pontos)
-fim</pre><p>3. Aperte <b>▶ Jogar</b>.</p>
-<h3>2. Variáveis, contas e listas</h3><pre>variavel nome = "Sky"
-variavel vidas = 3
-vidas -= 1
-variavel frutas = ["maçã", "uva"]
-adicionar(frutas, "pera")
-escrever(frutas[0], tamanho(frutas))</pre>
-<h3>3. Decisões</h3><pre>se vidas > 1 e nome == "Sky" entao
-  falar("Continue!")
-senaose vidas == 1 entao
-  falar("Última vida")
+== 0. SE VOCÊ É UMA IA ==
+- Escreva somente .sky. Não é JavaScript, Lua nem Python. JavaScript (.js) não roda.
+- Use apenas os comandos deste manual. Não invente. Se algo não existir, avise.
+- Entregue o script completo num bloco só, para colar na aba Script, e diga o que a pessoa precisa fazer no editor (se precisar).
+- Prefira criar o mapa por código, dentro de "quando iniciar".
+- O jogo é 3D, online, jogado no celular (deitado) ou no PC. Controles de toque já existem.
+
+== 1. SINTAXE ==
+Um comando por linha (ou separados por ;). Comentário: # ou //. Blocos terminam com "fim". Textos com "aspas" ou 'aspas'.
+variavel x = 5        (toda variável precisa ser declarada)
+x += 1     (também -= *= /=)
+Operadores: + - * / %   == != < > <= >=   e  ou  nao
+Valores: verdadeiro, falso, nulo, listas [1, 2], dicionários {nome: "Ana"} (d.nome ou d["nome"])
+
+se x > 1 e x < 9 entao
+senaose x == 0 entao
 senao
-  perder()
-fim</pre>
-<h3>4. Repetições e espera</h3><pre>repetir 5 vezes
-  esperar 1
 fim
-para i de 1 ate 10 passo 2 faca
-  criar("bloco", i * 5, 3, 0)
-fim
-enquanto jogador.y &lt; 50 faca
-  esperar 0.5
-fim
-para cada f em frutas faca
-  escrever(f)
-fim</pre><p><b>parar</b> sai da repetição, <b>continuar</b> pula para a próxima.</p>
-<h3>5. Funções</h3><pre>funcao dobro(n)
+
+repetir 5 vezes ... fim
+enquanto x < 10 faca ... fim
+para i de 1 ate 10 passo 2 faca ... fim
+para cada item em lista faca ... fim
+parar / continuar  (só dentro de repetição)
+esperar 1          (segundos)
+
+funcao dobro(n)
   retornar n * 2
 fim
-falar(dobro(21))</pre>
-<h3>6. Eventos</h3><table><tr><td>quando iniciar</td><td>ao começar o jogo</td></tr><tr><td>quando tocar "Nome"</td><td>jogador encostou (use <b>outra</b>)</td></tr><tr><td>quando clicar "Nome"</td><td>toque/clique na peça</td></tr><tr><td>quando tecla "e"</td><td>tecla no PC</td></tr><tr><td>quando sempre</td><td>o tempo todo</td></tr></table>
-<h3>7. Peças</h3><pre>variavel p = peca("Bloco")  # nulo se não existir
-p.cor = "vermelho"
-p.mover(0, 5, 0)
-p.posicao(0, 10, 0)
-p.girar(0, 45, 0)
-p.transparencia = 0.5
-p.colidir = falso
-variavel copia = p.clonar()
-p.destruir()
-criar("arvore", 10, 4, 10)</pre><p>Também: x, y, z, largura, altura, fundo, giro_x, giro_y, giro_z, nome, visivel.</p>
-<h3>8. Jogador e jogo</h3><table>
-<tr><td>jogador.velocidade / .pulo / .vida</td><td>mude à vontade</td></tr><tr><td>jogador.teleportar(x,y,z), .matar(), .machucar(10), .renascer()</td><td></td></tr>
-<tr><td>falar(txt), escrever(txt)</td><td>tela / terminal</td></tr><tr><td>placar(nome, valor)</td><td>placar</td></tr><tr><td>vencer(), perder()</td><td>fim de jogo</td></tr>
-<tr><td>som("moeda" | "pulo" | "morte" | "vitoria")</td><td></td></tr><tr><td>ceu("dia" | "tarde" | "noite" | "rosa" | "tempestade" | "espaco")</td><td></td></tr>
-<tr><td>salvar("recorde", 10), carregar("recorde", 0)</td><td>fica guardado no aparelho</td></tr>
-<tr><td>aleatorio(a,b), arredondar, piso, raiz, seno, cosseno, absoluto, minimo, maximo, distancia(a,b), texto, numero, tempo</td><td></td></tr>
-<tr><td>tela.texto("Oi"), tela.botao("Pular alto", funcao), tela.imagem(base64), tela.limpar()</td><td>interface</td></tr><tr><td>jogadores()</td><td>nomes de quem está no servidor</td></tr></table>
-<h3>Mudar a movimentação</h3><pre>jogador.pulos = 2          # pulo duplo
-jogador.gravidade = 30     # lua
-jogador.camera = 45        # câmera mais longe
-jogador.primeira_pessoa = verdadeiro
+Função sem nome: funcao(n) retornar n * 2 fim
 
-# movimento só para frente (corrida infinita)
-jogador.andar = falso
-quando sempre
-  jogador.mover_z = -1
-  jogador.mover_x = controle.x
-  se controle.pulando e jogador.no_chao entao
-    jogador.empurrar(0, 30, 0)
+tentar
+  util.lancar("ops")
+capturar falha
+  falar(falha)
+fim
+
+"variavel" fora de função/evento é global; dentro, vale só ali.
+Não use palavras reservadas nem nomes de comandos como variável ou parâmetro: e, ou, de, em, ate, passo, cada, vezes, jogador, controle, tecla, peca, criar, texto, numero, tempo, som, placar, salvar, carregar, ceu, tela, util, hud, dados, banco, mundo, rede, ranking, arma, combate, veiculo, modelo, musica, efeito, clima, animar, mapa, sortear, gamepass (e os demais comandos).
+
+== 2. EVENTOS ==
+quando iniciar ... fim          começo do jogo
+quando sempre ... fim           repete sem parar (use util.delta)
+quando tocar "Nome" ... fim     jogador encostou; "outra" é a peça
+quando clicar "Nome" ... fim    toque/clique na peça; "outra" é a peça
+quando tecla "e" ... fim        tecla no PC
+IMPORTANTE: não use "esperar" solto fora de eventos e funções: atrasa o registro dos eventos.
+
+== 3. MUNDO E PEÇAS ==
+Eixo Y é para cima. A posição da peça é o CENTRO: para apoiar no chão (y=0), use y = altura/2.
+Tipos (tamanho largura,altura,fundo): bloco 4,1,4 | esfera 4,4,4 | cilindro 4,4,4 | rampa 4,4,8 (sobe para -z) | spawn | checkpoint (salva o lugar) | lava (mata) | moeda (sem colisão) | chegada | arvore | casa | pedra | poste | carro (enfeite) | personagem
+Nome inicial = tipo com maiúscula: "Bloco", "Moeda", "Lava".
+Moeda e chegada não fazem nada sozinhas: programe com "quando tocar".
+Spawn criado por script NÃO muda o ponto de partida: use jogador.teleportar.
+
+variavel p = criar("bloco", x, y, z)
+variavel q = peca("Porta")   (primeira com esse nome, ou nulo)
+Propriedades: nome, cor, transparencia (0 a 1), visivel, colidir, x, y, z, largura, altura, fundo, giro_x, giro_y, giro_z (graus)
+Ações: p.mover(dx,dy,dz), p.posicao(x,y,z), p.girar(gx,gy,gz), p.clonar(), p.destruir()
+mover_suave(p, x, y, z, segundos)   (espera terminar)
+Cores: vermelho, azul, verde, amarelo, laranja, roxo, rosa, preto, branco, cinza, marrom, ciano ou "#ff8800"
+
+== 4. JOGADOR ==
+jogador.x .y .z (pés), .nome, .no_chao
+jogador.vida=100, .velocidade=16, .pulo=28, .gravidade=60, .pulos=1 (2 = pulo duplo), .camera=26, .primeira_pessoa=falso, .andar=verdadeiro, .mover_x, .mover_z
+jogador.teleportar(x,y,z), .empurrar(x,y,z), .machucar(10), .matar(), .renascer()
+controle.x, controle.z, controle.pulando ; tecla("e")
+Para fases possíveis (valores padrão): subida de até 5 e vão de até 12. Degraus até 1.2 sobem andando. Personagem: 5.2 de altura.
+
+== 5. JOGO, TELA E CONTAS ==
+falar(txt) tela | escrever(txt) terminal | placar("Pontos", n)
+vencer(txt) | perder(txt) (mata e renasce)
+som("moeda"|"pulo"|"morte"|"vitoria"|nome_importado) | musica(nome, volume) ; musica("") para
+ceu("dia"|"tarde"|"noite"|"rosa"|"tempestade"|"espaco") | clima("chuva"|"neve"|"") 
+efeito("explosao"|"brilho"|"fumaca", x, y, z)
+aleatorio(a,b) (inteiro se a e b inteiros e b-a>1; senão decimal), sortear(lista), arredondar, piso, raiz, seno, cosseno (graus), absoluto, minimo, maximo, distancia(a,b), texto(n), numero(t), tempo
+Listas: tamanho(l), adicionar(l, x), remover(l, indice começando em 0)
+util: delta, mapear(l,f), filtrar(l,f), procurar(l,f), reduzir(l,f,inicial), ordenar(l,f), contem(l,x), separar(t,s), juntar(l,s), substituir(t,a,b), maiusculas, minusculas, fatiar(l,a,b), chaves(d), lancar(msg)
+
+== 6. INTERFACE ==
+tela.texto(t, cor, fundo) | tela.botao(t, funcao, cor, fundo) | tela.imagem(base64, largura) | tela.limpar()
+hud (x, y em % da tela; id é um texto único):
+hud.texto(id, t, x, y, cor, fundo) | hud.botao(id, t, x, y, funcao, fundo, cor)
+hud.painel(id, x, y, larg, alt, fundo) | hud.barra(id, valor, max, x, y, cor, larg) | hud.valor(id, valor, max)
+hud.mudar(id, t) | hud.mover(id,x,y) | hud.tamanho(id,px) | hud.mostrar(id, sim) | hud.esconder(id) | hud.existe(id) | hud.remover(id) | hud.limpar()
+
+== 7. COMBATE ==
+arma.dar("espada"|"pistola"|"rifle"|"escopeta"), arma.equipar(n), .guardar(), .atacar(), .recarregar(), .municao(), .atual()
+arma.criar(nome, dano, alcance, espera, pente, cor)  (pente 0 = corpo a corpo)
+PC: F ataca, R recarrega. No celular os botões aparecem sozinhos.
+combate.inimigo(x,y,z, vida, dano, velocidade)  (máx. 30; persegue o jogador)
+combate.alvo(peca, vida), .inimigos(), .abates(), .acertos(), .colisao(sim), .pvp(verdadeiro)
+
+== 8. VEÍCULOS, MODELOS, ANIMAÇÕES ==
+veiculo.criar("carro"|"moto"|"kart"|"helicoptero", x,y,z), .sair(), .dirigindo(), .velocidade_max(tipo, v). Entrar/sair: botão na tela ou tecla V.
+modelo.criar(nome, x, y, z, tamanho) — só modelos já importados na aba Recursos (.glb/.obj, até 6000 triângulos).
+animar(nome) — só animações já criadas na aba Animar.
+Sons: importar na aba Recursos (até 250 KB cada).
+
+== 9. SALVAR E ONLINE ==
+No aparelho (cada jogador): salvar(chave, v), carregar(chave, padrao); dados.salvar / .pegar / .somar / .apagar (banco.salvar / .carregar / .somar / .apagar é o mesmo cofre).
+Para todos: mundo.salvar(chave, v), mundo.carregar(chave, padrao), mundo.somar(chave, n). Atualiza a cada ~3 s: não grave a cada quadro. Valor até 5000 caracteres.
+ranking.enviar(pontos) ; ranking.top(5) (lista de textos)
+rede.entrar("sala"), rede.enviar(msg), rede.ler() (msg ou nulo), rede.status(). Mensagem até 4000 caracteres.
+jogadores() (nomes na sala)
+Posição dos jogadores e chat são compartilhados. Peças, moedas e placar NÃO: use mundo ou rede.
+rede e pvp só funcionam no jogo publicado.
+gamepass.Nome dá o preço em SC$; a venda dentro do jogo ainda não está ativa.
+O jogo não acessa a internet.
+
+== 10. LIMITES ==
+Jogo publicado: 1 MB (mapa, scripts, modelos e sons juntos). 6000 peças. Listas: 10000 itens. Tela/HUD: 150 itens cada.
+
+== 11. EDITOR ==
+Abas: Explorar, Propriedades, Toolbox, Recursos, Animar, HUD, Script, Bibliotecas, Imagens, Terminal (digite ajuda), Converter (JS/HTML/CSS para .sky), Manual.
+Bibliotecas prontas (precisam ser adicionadas antes de usar): listas, movimento suave, voxel, 3d, movimento, animacao, interface, inimigos, hud_rpg, dialogo, loja, inventario, niveis, placar_global, peerjs.
+Publicar: botão 🚀, com nome, descrição, foto e máximo de jogadores (1, 2, 5 ou 10).
+
+== 12. EXEMPLO COMPLETO ==
+variavel pontos = 0
+
+quando iniciar
+  variavel chao = criar("bloco", 0, -0.5, 0)
+  chao.largura = 80
+  chao.fundo = 80
+  chao.cor = "verde"
+  para i de 1 ate 5 faca
+    criar("moeda", i * 6, 2, 0)
   fim
-  esperar 0.02
-fim</pre><p>Também: tecla("e") diz se a tecla está apertada.</p>
-<h3>Publicar</h3><p>Toque em 🚀 Publicar, escolha nome, descrição, foto e o máximo de jogadores (1, 2, 5 ou 10). Cada pessoa roda o script no próprio aparelho: os outros jogadores e o chat aparecem para todos, mas moedas, peças movidas e placar <b>não</b> são sincronizados. O jogo publicado não acessa internet.</p>
-<p>Tipos de peça: ${Object.keys(TIPOS).join(", ")}.<br>lava mata, checkpoint salva o lugar, spawn é onde começa.</p>
-<h3>9. Blocos, terminal e conversor</h3><p><b>Blocos:</b> Explorar → + Blocos; toque para montar, e o código .sky é gerado sozinho.<br><b>Terminal:</b> digite <i>ajuda</i>.<br><b>Converter:</b> JavaScript simples (variáveis, funções, if, for, while, temporizadores) vira .sky; textos e botões do HTML viram interface; cores e tamanhos do CSS mudam peças de mesmo nome. Classes, objetos, DOM e APIs do navegador não convertem e ficam marcados.</p>
-<h3>10. Controles</h3><p>Celular: arraste para girar a câmera, dois dedos para zoom, joystick e PULAR no jogo.<br>PC: WASD/setas, espaço, 1–4 ferramentas, Ctrl+Z, Ctrl+D, Delete.</p>`;return d}
+  jogador.teleportar(0, 2, 10)
+  hud.texto("pts", "Moedas: 0", 2, 20)
+fim
+
+quando tocar "Moeda"
+  outra.destruir()
+  pontos += 1
+  som("moeda")
+  hud.mudar("pts", "Moedas: " + pontos)
+  se pontos == 5 entao
+    vencer("Pegou tudo!")
+  fim
+fim
+`;
+d.append(botao("📋 Copiar manual (para colar numa IA)",()=>navigator.clipboard.writeText(t).then(()=>alert("Manual copiado!"),()=>alert("Não deu para copiar. Selecione o texto."))),el("pre",{textContent:t,style:"white-space:pre-wrap;user-select:text"}));return d}
 /* ================= BARRA, MENU, LOGIN ================= */
 function barra(){
  const b=$("#barra");if(jogo){b.replaceChildren(botao("■ Parar",parar,"pri"),botao("Terminal",()=>{$("#corpo").classList.toggle("jogando");irAba("Terminal")}));return}
@@ -966,11 +1198,15 @@ function importar(e){const f=e.target.files[0];if(!f||f.size>1e7)return;f.text()
  p.id=uid();p.nome=String(p.nome||"Importado");p.arquivos=p.arquivos.map(a=>({nome:String(a.nome),tipo:"sky",codigo:String(a.codigo||""),blocos:[]}));grava(chave(),[p,...projetos()]);menu("Projetos")}).catch(()=>alert("Arquivo inválido."))}
 function menu(secao){
  tela("menu");const nav=$("#menu nav"),c=$("#conteudo");
- nav.replaceChildren(...["Projetos","Configurações","Manual","Conta"].map(s=>botao({Projetos:"📂 ",Configurações:"⚙️ ",Manual:"📘 ",Conta:"👤 "}[s]+s,()=>menu(s),s===secao?"on":"")));
- if(secao==="Projetos")c.replaceChildren(el("h2",{textContent:"Seus jogos"}),el("label",{className:"mu"},"Importar .skyjogo ",el("input",{type:"file",accept:".skyjogo,.json",onchange:importar})),
+ nav.replaceChildren(...["Projetos","Ganhos","Configurações","Manual","Conta"].map(s=>botao({Projetos:"📂 ",Ganhos:"💰 ",Configurações:"⚙️ ",Manual:"📘 ",Conta:"👤 "}[s]+s,()=>menu(s),s===secao?"on":"")));
+ clearInterval(relogio);
+ if(secao==="Ganhos")telaGanhos(c);
+ else if(secao==="Projetos")c.replaceChildren(el("h2",{textContent:"Seus jogos"}),el("label",{className:"mu"},"Importar .skyjogo ",el("input",{type:"file",accept:".skyjogo,.json",onchange:importar})),
   el("div",{className:"grade"},el("div",{className:"card",onclick:escolherTemplate},el("i",{textContent:"＋"}),el("b",{textContent:"Novo jogo"})),
    ...projetos().map(p=>el("div",{className:"card",onclick:()=>abrir(p)},el("i",{textContent:TEMPLATES[p.template]?.[0]||"🎮"}),el("b",{textContent:p.nome}),el("small",{textContent:new Date(p.mudou||Date.now()).toLocaleDateString("pt-BR")}),
+    p.pub&&painelOnline(p),p.pub&&botao("Atualizar",e=>{e.stopPropagation();abrir(p);telaPublicar()}),
     botao("Apagar",e=>{e.stopPropagation();if(confirm("Apagar "+p.nome+"?")){grava(chave(),projetos().filter(x=>x.id!==p.id));menu("Projetos")}})))));
+ if(secao==="Projetos")acompanhar();
  else if(secao==="Configurações"){
   const item=(rot,chv,tipo,extra={})=>{const muda=e=>{const t=e.target;CFG[chv]=tipo==="checkbox"?t.checked:tipo==="range"?+t.value:t.value;aplicarCfg()};
    return el("label",{},rot," ",tipo==="select"?el("select",{onchange:muda},...extra.op.map(o=>el("option",{textContent:o,selected:CFG[chv]===o}))):el("input",{type:tipo,value:CFG[chv],checked:CFG[chv],onchange:muda,...extra}))};
@@ -1339,7 +1575,7 @@ async function converter(f){const glb=/\.glb$/i.test(f.name),nomeL=glb?"GLTFLoad
 function importar_(accept,f){const i=el("input",{type:"file",accept,onchange:async()=>{const a=i.files[0];if(!a)return;try{await f(a,a.name.replace(/\.\w+$/,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"_"));salvar();painel()}catch(e){alert("Não importei: "+e.message)}}});i.click()}
 function recursos(){const c=$("#painel"),M=P.modelos||={},S=P.sons||={},a=orb.target;
  const por=(t,m,s)=>{marcar();nova(t,m,Math.round(a.x),s[1]/2,Math.round(a.z),s);salvar()};
- c.replaceChildren(el("p",{className:"mu",textContent:`Jogo: ${Math.round(JSON.stringify(P).length/1024)} KB de 950 KB`}),
+ c.replaceChildren(el("p",{className:"mu",textContent:`Jogo: ${Math.round(JSON.stringify(P).length/1024)} KB de 1023 KB`}),
   botao("＋ Modelo 3D (.glb/.obj)",()=>importar_(".glb,.obj",async(f,n)=>{M[n]=await converter(f)}),"pri"),
   ...Object.keys(M).flatMap(n=>[botao("🗿 Inserir "+n,()=>por("modelo",n,tamModelo(n,6))),botao("Apagar "+n,()=>{if(P.objs.some(o=>o.m===n&&o.t==="modelo"))return alert("Apague antes as peças que usam esse modelo.");delete M[n];salvar();painel()})]),
   botao("＋ Som (até 250 KB)",()=>importar_("audio/*",async(f,n)=>{if(f.size>256000)throw Error("som grande demais");const b=await f.arrayBuffer();await ac().decodeAudioData(b.slice(0));S[n]=b64(new Uint8Array(b))}),"pri"),
