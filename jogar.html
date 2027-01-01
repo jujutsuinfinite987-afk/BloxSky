@@ -40,7 +40,7 @@ function trava(msg){
  let t=$("#trava");
  if(!msg){if(t){t.remove();quadro?.focus()}return}
  if(!t){t=document.createElement("div");t.id="trava";t.style.cssText="position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(10,14,24,.94);color:#fff;font:16px system-ui";
-  const p=document.createElement("p"),bt=document.createElement("button");bt.textContent="Tentar agora";bt.style.cssText="padding:12px 20px;font:inherit";bt.onclick=()=>conectar();t.append(p,bt);document.body.append(t);bt.focus()}
+  const p=document.createElement("p"),bt=document.createElement("button");bt.textContent="Tentar agora";bt.style.cssText="padding:12px 20px;font:inherit";bt.onclick=()=>{ausente=false;ativo();trava("Procurando servidor…");conectar()};t.append(p,bt);document.body.append(t);bt.focus()}
  t.firstChild.textContent=msg;
 }
 const depois=(ms=5000)=>{clearTimeout(timer);timer=setTimeout(conectar,ms)};
@@ -63,7 +63,9 @@ async function acharSala(){
  throw Error(erro||"Não foi possível criar o servidor.");
 }
 async function conectar(){
- if(ligando||ws)return;ligando=true;clearTimeout(timer);
+ if(ligando||ws||ausente)return;
+ try{const n=JSON.parse(localStorage.getItem("bloxsky_sessao"));if(n?.id===conta.id&&n.tok)conta.tok=n.tok}catch{}
+ligando=true;clearTimeout(timer);
  if(!navigator.onLine){ligando=false;return solo("sem internet")}
  if(!$("#trava"))trava("Procurando servidor…");
  try{const url=await acharSala(),w=ws=new WebSocket(url),limite=setTimeout(()=>w.close(),10000);
@@ -81,6 +83,23 @@ async function conectar(){
  }catch(e){if(e.solo)solo(e.solo);else{ws=null;trava((e.message||"Falha ao conectar")+" Tentando de novo…");depois()}}
  finally{ligando=false}
 }
+/* expulsa quem fica parado */
+const AVISO_ATIVO="<script>let u=0;const a=()=>{if(Date.now()-u>1000){u=Date.now();parent.postMessage({t:'ativo'},'*')}};for(const e of['pointerdown','pointermove','pointerup','keydown','keyup','wheel'])addEventListener(e,a,true)<\/script>";
+let ausente=false,ultimo=Date.now(),posAntes=null,minutos=1;
+try{minutos=[1,3,5,10].includes(+localStorage.getItem("bloxsky_parado"))?+localStorage.getItem("bloxsky_parado"):1}catch{}
+function conferir(){
+ if(ausente||!ws||Date.now()-ultimo<minutos*60000)return;
+ ausente=true;clearTimeout(timer);const w=ws;ws=null;w.close();nomes={};paraJogo({t:"nomes",nomes});$("#abrirchat").hidden=true;estado("desconectado");
+ trava("Você saiu por ficar parado. Toque para voltar.");
+}
+function ativo(){conferir();ultimo=Date.now()}
+/* só conta como movimento se andar ou girar de verdade */
+function mexeu(p){if(!posAntes||p.some((v,i)=>Math.abs(v-posAntes[i])>.05)){const primeiro=!posAntes;posAntes=p.slice();if(!primeiro)ativo()}}
+setInterval(conferir,1000);
+addEventListener("pointerdown",ativo,true);addEventListener("keydown",ativo,true);
+{const m=document.createElement("select");m.title="Tempo parado até sair";m.style.cssText="position:fixed;right:8px;bottom:calc(4px + env(safe-area-inset-bottom,0px));z-index:50;font:12px system-ui;opacity:.6";
+ for(const n of[1,3,5,10])m.add(new Option("⏱ "+n+" min",n));m.value=minutos;
+ m.onchange=()=>{minutos=+m.value;ultimo=Date.now();try{localStorage.setItem("bloxsky_parado",minutos)}catch{}};document.body.append(m)}
 addEventListener("online",()=>conectar());
 addEventListener("offline",()=>{const w=ws;ws=null;w?.close();paraJogo({t:"nomes",nomes:{}});$("#abrirchat").hidden=true;solo("sem internet")});
 $("#abrirchat").onclick=()=>{const c=$("#chat");c.style.display=c.style.display==="flex"?"none":"flex"};
@@ -97,10 +116,11 @@ $("#fala").onkeydown=e=>{if(e.key==="Enter"&&ws?.readyState===1&&e.target.value.
   /* save fica só no aparelho; a nuvem é lida uma única vez para trazer saves antigos */
   if(!ler(chave))try{const r=await fetch(SKY(`saves/${conta.id}`),{cache:"no-store"});if(r.ok){Object.assign(save,JSON.parse((await r.json()).fields.d.stringValue));localStorage.setItem(chave,JSON.stringify(save))}}catch{}
   /* O jogo roda isolado: sem acesso à conta, ao armazenamento ou à internet */
-  quadro=document.createElement("iframe");quadro.setAttribute("sandbox","allow-scripts");quadro.srcdoc=MOTOR;
+  quadro=document.createElement("iframe");quadro.setAttribute("sandbox","allow-scripts");quadro.srcdoc=MOTOR+AVISO_ATIVO;
   addEventListener("message",e=>{if(e.source!==quadro.contentWindow)return;const m=e.data||{};
    if(m.t==="pronto"){try{const l=JSON.parse(meta.passes||"[]");projeto.passes=Array.isArray(l)?l:[]}catch{projeto.passes=[]}paraJogo({t:"iniciar",projeto,nome:conta.nome,save});quadro.focus();conectar()}
-   else if(m.t==="pos"&&ws?.readyState===1&&Array.isArray(m.p))ws.send(JSON.stringify({t:"u",p:m.p.slice(0,4).map(Number)}));
+   else if(m.t==="pos"&&Array.isArray(m.p)&&(mexeu(m.p),ws?.readyState===1))ws.send(JSON.stringify({t:"u",p:m.p.slice(0,4).map(Number)}));
+   else if(m.t==="ativo")ativo();
    else if(m.t==="salvar"&&typeof m.k==="string"){save[m.k.slice(0,40)]=m.v;const s=JSON.stringify(save);if(s.length<50000){try{localStorage.setItem(chave,s)}catch{}}}});
   document.body.append(quadro);
  }catch(e){$("#titulo").textContent=e.message;$("#titulo").style.display="block"}
