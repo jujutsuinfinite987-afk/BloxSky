@@ -504,6 +504,22 @@ function telaConta(t){
  };
 }
 let passos=0;
+// Apagar mapa (só o dono)
+const ehDono=()=>String(conta?.nome||"").toLowerCase()==="luanhenry987";
+async function apagarMapa(j,b){
+ if(!ehDono()||!j.sky)return;
+ if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="Toque de novo para apagar PARA SEMPRE";setTimeout(()=>{b.dataset.ok="";b.textContent="🗑️ Apagar mapa"},5000);return}
+ b.disabled=true;b.textContent="Apagando…";
+ try{
+  const doc=await authRead(conta.id);
+  if(doc?.fields?.sid?.stringValue!==String(conta.tok).split(".")[1])throw Error("Sessão expirada. Saia e entre de novo.");
+  const r=await fetch(`${BASE}/skytudio_jogos/${j.id.slice(4)}?key=${KEY}`,{method:"DELETE"});
+  if(!r.ok)throw Error("O Firestore recusou apagar (erro "+r.status+").");
+  JOGOS.splice(JOGOS.indexOf(j),1);
+  try{localStorage.removeItem("bloxsky_like_"+j.id)}catch{}
+  location.hash="inicio";alert("Mapa apagado.");
+ }catch(e){alert(e.message);b.disabled=false;b.dataset.ok="";b.textContent="🗑️ Apagar mapa"}
+}
 function desenha(){
  desenhaTela();
  const h=location.hash.slice(1),pai=h==="conta"?"config":h==="amigos"||h.startsWith("jogo-")?"inicio":"";
@@ -521,7 +537,8 @@ function desenhaTela(){
  if(!conta){telaConta(t);return}
  const j=JOGOS.find(j=>"jogo-"+j.id===h);
  if(j){const k="bloxsky_like_"+j.id,v=ler(k,0);
-  t.innerHTML=`<div class="destaque"><img src="${j.imagem}" alt="${esc(j.nome)}"><div><h1>${esc(j.nome)}</h1><p>por ${esc(j.autor)}</p><button class="btn jogar" type="button" data-jogar="${esc(j.id)}">▶ Jogar</button><div class="filtros"><button class="btn ${v===1?"":"sec"}" data-l="1">👍 Gostei</button><button class="btn ${v===-1?"":"sec"}" data-l="-1">👎 Não gostei</button></div></div></div><h2>Descrição</h2><p>${esc(j.descricao)}</p>`;
+  t.innerHTML=`<div class="destaque"><img src="${j.imagem}" alt="${esc(j.nome)}"><div><h1>${esc(j.nome)}</h1><p>por ${esc(j.autor)}</p><button class="btn jogar" type="button" data-jogar="${esc(j.id)}">▶ Jogar</button><div class="filtros"><button class="btn ${v===1?"":"sec"}" data-l="1">👍 Gostei</button><button class="btn ${v===-1?"":"sec"}" data-l="-1">👎 Não gostei</button></div></div></div><h2>Descrição</h2><p>${esc(j.descricao)}</p>${j.sky&&ehDono()?'<button class="btn" type="button" id="apagar-mapa" style="background:#c62828;color:#fff">🗑️ Apagar mapa</button>':""}`;
+  const ap=t.querySelector("#apagar-mapa");if(ap)ap.onclick=()=>apagarMapa(j,ap);
   t.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{grava(k,v===+b.dataset.l?0:+b.dataset.l);desenha()});t.querySelectorAll("[data-jogar]").forEach(b=>b.onclick=()=>jogarAgora(j,b));
  }else if(h==="catalogo")telaCatalogo(t);
  else if(h==="loja")telaLojaPremium(t);
