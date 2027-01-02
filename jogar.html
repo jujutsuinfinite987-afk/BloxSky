@@ -148,7 +148,9 @@ setInterval(async()=>{if(!quadro||document.hidden)return;try{const r=await fetch
 const vindos=new Map(),diretos={};
 function chegou(d,via){
  if(!Array.isArray(d))return paraJogo({t:"rede",d});
- if(d[0]==="s"){if(via==="p2p")diretos[d[1]]=Date.now();else if(Date.now()-(diretos[d[1]]||0)<4000)return}
+ if(d[0]==="s"){if(via==="p2p")diretos[d[1]]=Date.now();else{if(Date.now()-(diretos[d[1]]||0)<4000)return;
+   /* da nuvem só vem a base: sem bichos andando nem relógio, que chegam atrasados e travam a esteira */
+   d=d.slice();d[8]=[];d[11]=NaN}}
  else{const k=JSON.stringify(d),a=vindos.get(k);if(a&&a.via!==via&&Date.now()-a.t<30000){vindos.delete(k);return}vindos.set(k,{via,t:Date.now()});if(vindos.size>200)vindos.delete(vindos.keys().next().value)}
  paraJogo({t:"rede",d})}
 {const eu=Math.random().toString(36).slice(2,12),outros={};let estadoMeu=null,eventos=[],n=0,mudou=false,gravou=0,leu=0,avisou=false;
