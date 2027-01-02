@@ -544,7 +544,7 @@ function desenhaTela(){
  else if(h==="loja")telaLojaPremium(t);
  else if(h==="amigos")telaAmigos(t);
  else if(h==="conta")telaConta(t);
- else if(h==="config")t.innerHTML=`<h1>Configurações</h1><div class="menu"><a href="#conta">👤 Conta<small>Saldo, e-mail e sair</small></a><a href="#amigos">👥 Amigos<small>Ver e adicionar</small></a></div><div style="position:fixed;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:4;display:flex;flex-direction:column;gap:8px"><a class="btn" href="studio/" style="text-align:center;text-decoration:none">🛠️ Studio</a><button class="btn" type="button" onclick="alert('falta o Lino')">👕 Criar roupas</button></div>`;
+ else if(h==="config")t.innerHTML=`<h1>Configurações</h1><div class="menu"><a href="#conta">👤 Conta<small>Saldo, e-mail e sair</small></a><a href="#amigos">👥 Amigos<small>Ver e adicionar</small></a></div><div style="position:fixed;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:4;display:flex;flex-direction:column;gap:8px"><a class="btn" href="studio/" style="text-align:center;text-decoration:none">🛠️ Studio</a><a class="btn" href="https://jujutsuinfinite987-afk.github.io/Open-Create-Studio/" style="text-align:center;text-decoration:none">👕 Criar roupas</a></div>`;
  else if(h==="eventos")t.innerHTML=`<h1>Eventos</h1>${EVENTOS.map(e=>`<p>${esc(e.nome)} (${esc(e.data)})</p>`).join("")||vazio("Ainda não tem nenhum evento.")}`;
  else{const todos=JOGOS.filter(j=>j.nome.toLowerCase().includes(q)),l=todos.filter(j=>!j.sky),outros=todos.filter(j=>j.sky);
   const am=ler(chaveAmigos(),[]);
