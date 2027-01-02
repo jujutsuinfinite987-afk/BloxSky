@@ -697,7 +697,7 @@ function telaPublicar(){
   try{
    if(!nome.value.trim())throw Error("Dê um nome ao jogo.");if(!foto)throw Error("Escolha uma foto.");
    try{compilar(juntar(P).codigo)}catch(e){throw Error(ondeErro(P,e.message))}
-   const dados=JSON.stringify({id:P.id,ceu:P.ceu,objs:P.objs,anims:P.anims,modelos:P.modelos,sons:P.sons,guardados:P.guardados,botoes:P.botoes,menus:P.menus,pastas:P.pastas,arquivos:P.arquivos.map(a=>({nome:a.nome,codigo:a.codigo,pai:a.pai,lado:a.lado}))});
+   const dados=JSON.stringify({id:P.id,ceu:P.ceu,ceuImg:P.ceuImg,objs:P.objs,anims:P.anims,modelos:P.modelos,sons:P.sons,guardados:P.guardados,botoes:P.botoes,menus:P.menus,pastas:P.pastas,arquivos:P.arquivos.map(a=>({nome:a.nome,codigo:a.codigo,pai:a.pai,lado:a.lado}))});
    if(new Blob([dados]).size>1048000)throw Error("Jogo grande demais para publicar (máx. 1 MB).");
    let id=info.id;const velho=id&&await nuvem("skytudio_jogos",id);
    if(!id||velho&&velho.fields?.autor?.stringValue!==conta.id)id=uid()+uid();
@@ -918,7 +918,10 @@ function painel(){
     el("label",{},el("input",{type:"checkbox",checked:o.col,onchange:mudar(t=>o.col=t.checked)})," Colide"),el("div",{className:"linha"},botao("Duplicar",duplicar),botao("Apagar",()=>apagar(o.id))))}
  }else if(aba==="Toolbox"){
   const grade=el("div",{className:"tb"}),encher=f=>grade.replaceChildren(...Object.keys(TIPOS).filter(t=>t.includes(semAcento(f).toLowerCase())).map(t=>el("button",{onclick:()=>adicionar(t)},el("b",{textContent:TIPOS[t][0]}),t)));
-  encher("");V.push(el("input",{placeholder:"Pesquisar modelo…",oninput:e=>encher(e.target.value)}),grade);
+  encher("");V.push(botao("🧍 Montar Jogador (corpo em 6 partes)",()=>{if((P.pastas||[]).some(x=>x.n==="Jogador"))return alert("Este jogo já tem um Jogador. Abra em Explorar > Mundo.");marcar();const id="g"+uid();(P.pastas||=[]).push({id,n:"Jogador",pai:null});
+   const bx=Math.round(orb.target.x),bz=Math.round(orb.target.z);
+   for(const[n,t,x,y,s,c]of[["Torso","bloco",0,3,[2,2,1],"#3a7bd5"],["Cabeça","cilindro",0,4.62,[1.3,1.25,1.3],"#e8b98a"],["Braço esquerdo","bloco",-1.5,3,[1,2,1],"#e8b98a"],["Braço direito","bloco",1.5,3,[1,2,1],"#e8b98a"],["Perna esquerda","bloco",-.5,1,[1,2,1],"#2b3350"],["Perna direita","bloco",.5,1,[1,2,1],"#2b3350"]]){const o=novaPeca(t,[bx+x,y,bz]);Object.assign(o,{n,s,c,pai:id,col:false});P.objs.push(o);desenhar(o)}
+   salvar();irAba("Explorar")},"pri"),el("input",{placeholder:"Pesquisar modelo…",oninput:e=>encher(e.target.value)}),grade);
  }else if(aba==="Script"){
   const a=P.arquivos[arqAtual]||P.arquivos[arqAtual=0];
   if(!a)V.push(botao("+ Novo script",()=>novoScript("principal","sky"),"pri"));
@@ -1196,7 +1199,30 @@ quando tocar "Moeda"
   fim
 fim
 `;
-d.append(botao("📋 Copiar manual (para colar numa IA)",()=>navigator.clipboard.writeText(t).then(()=>alert("Manual copiado!"),()=>alert("Não deu para copiar. Selecione o texto."))),el("pre",{textContent:t,style:"white-space:pre-wrap;user-select:text"}));return d}
+d.append(licoes(),el("h2",{textContent:"Consulta de comandos"}),botao("📋 Copiar manual (para colar numa IA)",()=>navigator.clipboard.writeText(t).then(()=>alert("Manual copiado!"),()=>alert("Não deu para copiar. Selecione o texto."))),el("pre",{textContent:t,style:"white-space:pre-wrap;user-select:text"}));return d}
+/* tutorial com prática: o código da pessoa roda de verdade */
+function rodarSky(src){if(jogo)throw Error("Pare o jogo antes de praticar.");const antes=P;if(!cena3)iniciar3D();P||={id:"licao",objs:[],arquivos:[],anims:{}};try{const out=[];let n=0;const j={eventos:[],erros:0,heroi:boneco().raiz,rodar:g=>{while(g?.next&&!g.next().done)if(++n>3000)break}};
+ const B=ambiente(j);B.falar=t=>out.push(String(t));B.l=0;j.rodar(programa(src)(B));for(const e of j.eventos)if(e.ev==="iniciar")j.rodar(e.fn());return out}finally{P=antes}}
+function licoes(){
+ const L=[
+ ["1. Dar ordens","O jogo só faz o que você manda, na ordem em que você escreve. quando iniciar ... fim é o momento; falar(\"texto\") é a ordem.",["falar(\"A\") e, na linha de baixo, falar(\"B\"). O que aparece primeiro?",["A","B","Os dois juntos"],0],"Escreva do zero um programa que fale bom e depois dia.",["bom","dia"],["Comece com quando iniciar e termine com fim.","São duas linhas com falar, cada texto entre aspas."]],
+ ["2. Caixas com nome","variavel cria uma caixa: variavel x = 2. Depois x += 3 coloca mais 3 dentro. Sem aspas você usa o VALOR da caixa.",["x vale 2 e roda x += 3. Quanto vale x?",["23","5","3"],1],"Crie ouro com 10, ganhe 15 e fale o total.",["25"],["São três passos: criar, somar, falar.","falar(ouro) sem aspas."]],
+ ["3. Escolhas","se PERGUNTA entao ... senao ... fim. Só um dos dois lados roda. Compare com >, <, >=, ==.",["vida vale 0. se vida > 0 entao (fala vivo) senao (fala fim). O que fala?",["vivo","fim","nada"],1],"Crie idade com 8. Se for 10 ou mais fale grande, senão pequeno.",["pequeno"],["\"10 ou mais\" é >=.","O se tem o próprio fim, dentro do fim do quando iniciar."]],
+ ["4. Repetir","repetir 3 vezes ... fim roda o miolo 3 vezes. O que estiver antes do repetir roda só uma vez.",["n começa em 0 e o repetir 4 vezes faz n += 2. Final?",["4","6","8"],2],"Fale 1, 2 e 3 usando repetir e uma variável (um só falar).",["1","2","3"],["Crie a variável fora do repetir.","Dentro: primeiro some 1, depois fale."]],
+ ["5. Invente comandos","funcao nome(entrada) ... retornar resposta fim. Escreve a conta uma vez e usa quantas quiser.",["funcao f(a) retorna a + a. Quanto é f(4)?",["8","44","16"],0],"Crie a função area(l) que devolve l vezes l. Fale area(3) e area(5).",["9","25"],["A função fica FORA do quando iniciar.","Vezes é o sinal *."]],
+ ["6. Listas","Uma lista guarda várias coisas: variavel frutas = [\"uva\"]. adicionar(frutas, \"kiwi\") põe no fim. para cada f em frutas faca ... fim passa por todas.",["A lista tem 2 itens e você adiciona 1. tamanho(lista)?",["2","3","1"],1],"Crie uma lista vazia, adicione pa e balde, e fale cada item.",["pa","balde"],["Lista vazia é [].","Use para cada ... em ... faca."]]];
+ let ok;try{ok=JSON.parse(localStorage.getItem("sky_pratica"))||{}}catch{ok={}}
+ const base=el("div");base.append(el("h2",{textContent:"Aprender praticando"}),el("p",{textContent:"Primeiro adivinhe, depois escreva. Seu código roda de verdade aqui."}));
+ L.forEach(([titulo,explica,[perg,ops,certa],desafio,saida,dicas],i)=>{
+  const s=el("summary",{textContent:(ok[i]?"✅ ":"")+titulo});s.style.cssText="cursor:pointer;font-weight:700;padding:10px 0";
+  const r1=el("p"),r=el("p"),area=el("textarea",{rows:9,spellcheck:false,placeholder:"Escreva sem copiar"});area.autocapitalize="off";area.style.cssText="width:100%;font:14px monospace";
+  const pratica=el("div",{hidden:true},el("b",{textContent:"Agora você: "+desafio}),area);let d=0;
+  pratica.append(botao("▶ Rodar",()=>{if(!/\S/.test(area.value))return;let out;try{out=rodarSky(area.value)}catch(e){r.textContent="❌ "+e.message;return}
+    const certo=JSON.stringify(out)===JSON.stringify(saida);r.textContent="O jogo falou: "+(out.join(" | ")||"nada")+(certo?"  🎉 Acertou!":"  — o esperado era: "+saida.join(" | "));
+    if(certo){ok[i]=1;s.textContent="✅ "+titulo;try{localStorage.setItem("sky_pratica",JSON.stringify(ok))}catch{}}},"pri"),
+   botao("💡 Dica",()=>{r.textContent=dicas[Math.min(d++,dicas.length-1)]}),r);
+  base.append(el("details",{},s,el("p",{textContent:explica}),el("b",{textContent:"Adivinhe: "+perg}),el("div",{},...ops.map((o,k)=>botao(o,()=>{r1.textContent=k===certa?"✔ Isso! Agora escreva.":"Ainda não. Releia e tente outra.";if(k===certa)pratica.hidden=false}))),r1,pratica))});
+ return base}
 /* ================= BARRA, MENU, LOGIN ================= */
 function barra(){
  const b=$("#barra");if(jogo){b.replaceChildren(botao("■ Parar",parar,"pri"),botao("Terminal",()=>{$("#corpo").classList.toggle("jogando");irAba("Terminal")}));return}
@@ -1238,7 +1264,7 @@ async function apagarJogo(p){if(!confirm("Apagar "+p.nome+" para sempre? Some do
 
 function menu(secao){
  tela("menu");const nav=$("#menu nav"),c=$("#conteudo");
- nav.replaceChildren(...["Projetos","Ganhos","Configurações","Manual","Conta"].map(s=>botao({Projetos:"📂 ",Ganhos:"💰 ",Configurações:"⚙️ ",Manual:"📘 ",Conta:"👤 "}[s]+s,()=>menu(s),s===secao?"on":"")));
+ nav.replaceChildren(...["Projetos","Ganhos","Configurações","Manual","Conta"].map(s=>botao({Projetos:"📂 ",Ganhos:"💰 ",Configurações:"⚙️ ",Manual:"📘 ",Conta:"👤 "}[s]+s,()=>menu(s),s===secao?"on":"")),botao("⛅ Voltar ao BloxSky",()=>{location.href=SITE}));
  clearInterval(relogio);
  if(secao==="Ganhos")telaGanhos(c);
  else if(secao==="Projetos")c.replaceChildren(el("h2",{textContent:"Seus jogos"}),el("label",{className:"mu"},"Importar .skyjogo ",el("input",{type:"file",accept:".skyjogo,.json",onchange:importar})),
@@ -1324,8 +1350,6 @@ z.onpointerup=z.onpointercancel=solta;addEventListener("blur",()=>solta());
 setInterval(()=>{z.hidden=b.hidden;if(!jogo&&dedo!==null)solta()},300);
 if(!studio)return;
 
-/* Studio: botão ⛅ */
-const n=document.createElement("button");n.id="nuvemBtn";n.textContent="⛅";n.title="Voltar ao BloxSky";n.onclick=()=>{parar();salvar();location.href=SITE};$("#jogoUI").append(n);
 
 /* Editor de animações */
 let boneco_=null,nome="",tempo=0,parte=1,r=[[0,0],[0,0],[0,0],[0,0],[0,0]],toca_=0;
@@ -1357,7 +1381,7 @@ function trazer(){const i=el("input",{type:"file",multiple:true,accept:".sky,.tx
  redesenhar();salvar();painel();if(erros.length)alert("Não importei: "+erros.join(", "))}});i.click()}
 function grade_(){const o=achar(sel);if(!o)return alert("Selecione uma peça.");const q=+prompt("Quantas cópias em fila?",5);if(!(q>0))return;marcar();
  for(let i=1;i<=Math.min(q,200);i++){const c=structuredClone(o);c.id=uid();c.p[0]+=o.s[0]*i;P.objs.push(c);desenhar(c)}salvar()}
-const br=barra;barra=()=>{br();if(!jogo)$("#barra").append(botao("⇧ Importar",trazer),botao("▦ Fila",grade_),botao("⛅",()=>{salvar();location.href=SITE}));if($("#barra").lastChild&&!jogo)$("#barra").prepend($("#barra").lastChild)};
+const br=barra;barra=()=>{br();if(!jogo)$("#barra").append(botao("⇧ Importar",trazer),botao("▦ Fila",grade_))};
 })();
 </script>
 <script>
@@ -1813,10 +1837,14 @@ function arvore(){const c=document.querySelector("#painel"),V=[],ids=new Set(nos
   linha(0,item((ab?"▾ ":"▸ ")+titulo,null,soltar,()=>{ab?fechado.add(chave):fechado.delete(chave);painel()}),acoes);
   const so={mundo:[null],rep:[rep,"peca"],srv:[null,"global"],jog:[null,"local"]}[chave];
   if(so)V.at(-1).append(mais(so[0],so[1]==="global"||so[1]==="local"?"s_"+so[1]:so[1]));if(ab)corpo?.()};
- const soltos=lado=>P.arquivos.filter(a=>!ids.has(a.pai)&&(a.lado==="global")===(lado==="global")).forEach(a=>script(a,1));
+ const soltos=lado=>P.arquivos.filter(a=>a.pai!=="ceu"&&!ids.has(a.pai)&&(a.lado==="global")===(lado==="global")).forEach(a=>script(a,1));
  const paraServico=lado=>q=>{if(q.script){q.script.pai=null;q.script.lado=lado}};
  servico("mundo","🌍 Mundo",noMundo(null),[],()=>filhos(null,1));
- servico("luz","💡 Iluminação",null,[],()=>{const s=E("select",{onchange:e=>{P.ceu=e.target.value;ceu(P.ceu);salvar()}},...Object.keys(CEUS).map(k=>E("option",{value:k,textContent:k,selected:k===P.ceu})));linha(1,E("div",{},"Céu: ",s))});
+ servico("luz","💡 Iluminação",null,[],()=>{const s=E("select",{onchange:e=>{P.ceu=e.target.value;ceu(P.ceu);salvar()}},...Object.keys(CEUS).map(k=>E("option",{value:k,textContent:k,selected:k===P.ceu})));linha(1,E("div",{},"Céu: ",s));
+   const arq=E("input",{type:"file",accept:"image/*",onchange:()=>{const f=arq.files[0];if(!f)return;const i=new Image,u=URL.createObjectURL(f);i.onload=()=>{const cv=document.createElement("canvas");cv.width=1024;cv.height=512;cv.getContext("2d").drawImage(i,0,0,1024,512);URL.revokeObjectURL(u);const d=cv.toDataURL("image/jpeg",.7);P.ceuImg=d;ceu(P.ceu);salvar();painel()};i.src=u}});
+   linha(1,E("div",{},"Textura do céu: ",arq,P.ceuImg?B("Tirar",()=>{delete P.ceuImg;ceu(P.ceu);salvar();painel()}):""));
+   linha(1,item("☁️ Scripts do Céu",null,q=>{if(q.script){q.script.pai="ceu";q.script.lado="global"}},null));V.at(-1).append(mais("ceu","s_global"));
+   P.arquivos.filter(a=>a.pai==="ceu").forEach(a=>script(a,2))});
  servico("rep","📦 Armazenamento",q=>{if(q.no?.t)guardar_(q.no)},[],()=>(P.guardados||[]).forEach(o=>linha(1,item("🧱 "+o.n,{id:o.id,g:o},null),[["＋",()=>{P.guardados.push({...structuredClone(o),id:uid()})}],renomear(o),["🗑",()=>tirar(P.guardados,o)]])));
  servico("srv","🖥 Scripts do Servidor",paraServico("global"),[],()=>soltos("global"));
  servico("jog","👤 Scripts do Jogador",paraServico("local"),[],()=>soltos("local"));
@@ -2209,5 +2237,130 @@ jogar=()=>{if(jogo){soltar();btn?.remove();return jg()}
   h.rotation.x+=((j.anim?.a.deitar?-1.1:0)-h.rotation.x)*Math.min(1,dt*14)}};
 addEventListener("keydown",e=>{if(e.key==="Shift"&&!e.repeat&&jogo)alternar()});
 })();
+</script>
+<script>
+/* Personagem montável e céu com textura */
+{const NOMES_R6=["Torso","Cabeça","Braço esquerdo","Braço direito","Perna esquerda","Perna direita"];
+const ceuBase=ceu;let tex=null,src="";
+ceu=n=>{ceuBase(n);if(P?.ceuImg&&n===P.ceu){if(src!==P.ceuImg){src=P.ceuImg;tex?.dispose();tex=new T.TextureLoader().load(src);tex.mapping=T.EquirectangularReflectionMapping}cena3.background=tex}};
+let anterior=null,estado="",y0=0;
+const jg=jogar;jogar=()=>{jg();if(!jogo)return;if(P.ceuImg)ceu(P.ceu);
+ const g=(P.pastas||[]).find(x=>x.n==="Jogador");if(!g)return;
+ const pecas=NOMES_R6.map(n=>P.objs.find(o=>o.pai===g.id&&o.n===n));pecas.forEach(o=>{const m=o&&malhas.get(o.id);if(m)m.visible=false});
+ const t=pecas[0],f=jogo.heroi?.children[0];if(!t||!f)return;
+ const membros=[f.children[0],f.children[1],...f.children.filter(c=>c.isGroup).map(x=>x.children[0])];
+ pecas.forEach((o,i)=>{const velho=membros[i];if(!o||!velho)return;const m=malha(o),pai=velho.parent,base=pai===f?{x:0,y:0,z:0}:pai.position;
+  m.position.set(o.p[0]-t.p[0]-base.x,o.p[1]-t.p[1]+1-base.y,o.p[2]-t.p[2]-base.z);velho.visible=false;pai.add(m)});
+};
+/* animações chamadas parado, andar e pular tocam sozinhas */
+setInterval(()=>{if(!jogo?.heroi){anterior=null;estado="";return}const p=jogo.heroi.position;
+ if(anterior){const novo=Math.abs(p.y-y0)>.35?"pular":Math.hypot(p.x-anterior.x,p.z-anterior.z)>.25?"andar":"parado",a=P.anims?.[novo];
+  const livre=!jogo.anim||jogo.anim.auto;
+  if(livre&&(novo!==estado||!jogo.anim)){jogo.anim=a?.k?.length?{a,t:0,auto:true}:null}estado=novo}
+ anterior={x:p.x,z:p.z};y0=p.y},100);
+}
+</script>
+<script>
+/* transição suave entre quadros */
+{const base=quadroEm;quadroEm=(a,t)=>{if(a.suave){const k=a.k,i=k.findIndex(q=>q.t>t);if(i>0){const x=k[i-1].t,d=k[i].t-x,f=(t-x)/d;t=x+d*f*f*(3-2*f)}}return base(a,t)}}
+</script>
+<script>
+/* Studio: animações prontas, ferramentas, armas e inventário */
+{const Q=(t,h,be,bd,pe,pd)=>({t,r:[h,be,bd,pe,pd,0].map(v=>Array.isArray(v)?v:[v||0,0])});
+const A=(loop,...k)=>({loop,suave:true,k});
+const PRONTAS={
+ parado:A(true,Q(0,0,[0,-3],[0,3]),Q(1,3,[0,-8],[0,8]),Q(2,0,[0,-3],[0,3])),
+ andar:A(true,Q(0,0,45,-45,-45,45),Q(.35,0,-45,45,45,-45),Q(.7,0,45,-45,-45,45)),
+ correr:A(true,Q(0,5,80,-80,-70,70),Q(.2,5,-80,80,70,-70),Q(.4,5,80,-80,-70,70)),
+ pular:A(false,Q(0,0,20,20,30,30),Q(.2,-10,-170,-170,-15,10),Q(.7,0,-150,-150,0,0)),
+ soco:A(false,Q(0,0,0,40),Q(.15,0,10,-100),Q(.4,0,0,0)),
+ espada:A(false,Q(0,0,0,-170),Q(.2,10,-20,-40,-15,15),Q(.5,0,0,0)),
+ acenar:A(false,Q(0,0,0,[-170,20]),Q(.3,0,0,[-170,55]),Q(.6,0,0,[-170,20]),Q(.9,0,0,0)),
+ dancar:A(true,Q(0,10,[-160,-30],[0,20],30,-10),Q(.4,-10,[0,-20],[-160,30],-10,30),Q(.8,10,[-160,-30],[0,20],30,-10)),
+ sentar:A(false,Q(0),Q(.4,0,-30,-30,-90,-90))};
+const an=animador;animador=()=>{an();const c=document.querySelector("#painel"),a=P.anims[nome],fim=()=>{salvar();animador()};
+ const caixa=el("div",{},el("p",{textContent:"Prontas (toque para criar e editar):"}),...Object.keys(PRONTAS).filter(n=>!P.anims[n]).map(n=>botao("+ "+n,()=>{P.anims[n]=structuredClone(PRONTAS[n]);nome=n;fim()})));
+ if(a)caixa.append(el("p",{textContent:"Ferramentas de "+nome+":"}),
+  botao("⧉ Duplicar",()=>{const n=nome+"_2";P.anims[n]=structuredClone(a);nome=n;fim()}),
+  botao("🗑 Apagar",()=>{if(confirm("Apagar "+nome+"?")){delete P.anims[nome];nome="";fim()}}),
+  botao("⇋ Espelhar",()=>{for(const q of a.k){const m=i=>[q.r[i]?.[0]||0,-(q.r[i]?.[1]||0)];q.r=[m(0),m(2),m(1),m(4),m(3),m(5)]}fim()}),
+  botao("⏩ Mais rápida",()=>{for(const q of a.k)q.t=Math.round(q.t*75)/100;fim()}),
+  botao("🐢 Mais lenta",()=>{for(const q of a.k)q.t=Math.round(q.t*133)/100;fim()}),
+  botao("Suave: "+(a.suave?"sim":"não"),()=>{a.suave=!a.suave;fim()}));
+ c.prepend(caixa)};
+const limpo=s=>String(s||"").replace(/[^\p{L}\p{N} ]/gu,"").trim().slice(0,20);
+window.criarArma=()=>{const n=limpo(prompt("Nome da arma","Katana"));if(!n)return;const corpo=confirm("OK = corpo a corpo (espada). Cancelar = arma de tiro."),d=+prompt("Dano",corpo?35:18)||20;
+ const an_=corpo?"espada":"soco";P.anims||={};if(corpo)P.anims.espada||=structuredClone(PRONTAS.espada);
+ novoScript("arma_"+n.replace(/ /g,"_"),"sky",`quando iniciar
+  arma.criar("${n}", ${d}, ${corpo?8:100}, ${corpo?.5:.2}, ${corpo?0:12}, "cinza")
+  arma.dar("${n}")
+  hud.botao("atacar", "⚔ Atacar", 78, 52, funcao()
+    ${corpo?`animar("${an_}")\n    `:""}arma.atacar()
+  fim, "vermelho")
+${corpo?"":'  hud.botao("recarregar", "🔄", 78, 38, funcao() arma.recarregar() fim, "azul")\n'}fim
+`);salvar();painel()};
+window.criarInventario=()=>{novoScript("inventario","sky",`# Peças chamadas "Item" são coletadas ao encostar.
+# Mude nome_item para o nome de uma arma para equipar pelo inventário.
+variavel nome_item = "Poção"
+variavel itens = []
+variavel aberto = falso
+
+funcao desenhar_inventario()
+  para i de 0 ate 7
+    hud.remover("slot" + i)
+  fim
+  se nao aberto entao retornar fim
+  para i de 0 ate 7
+    variavel t = "vazio"
+    se i < tamanho(itens) entao t = itens[i] fim
+    hud.botao("slot" + i, t, 24 + (i % 4) * 14, 30 + piso(i / 4) * 16, funcao() escrever("Item escolhido") fim, "preto")
+  fim
+fim
+
+quando iniciar
+  itens = dados.pegar("inventario", [])
+  hud.botao("mochila", "🎒", 90, 20, funcao()
+    aberto = nao aberto
+    desenhar_inventario()
+  fim, "azul")
+fim
+
+quando tocar "Item"
+  se tamanho(itens) < 8 entao
+    adicionar(itens, nome_item)
+    dados.salvar("inventario", itens)
+    som("moeda")
+    outra.destruir()
+    desenhar_inventario()
+  fim
+fim
+`);salvar();painel()};
+const pn=painel;painel=()=>{pn();if(!P||jogo||aba!=="Toolbox")return;document.querySelector("#painel").prepend(botao("⚔️ Criar arma",criarArma),botao("🎒 Criar inventário",criarInventario))};
+}
+</script>
+<script>
+/* novos comandos: bolsa, avisar, tremer */
+["bolsa","avisar","tremer"].forEach(n=>NATIVOS.add(n));
+{const a=ambiente;ambiente=j=>{const B=a(j);
+ const ler=()=>{try{return JSON.parse(B.dados.pegar("_bolsa","{}"))||{}}catch{return{}}},gravar=o=>B.dados.salvar("_bolsa",JSON.stringify(o));
+ B.bolsa={por:(n,q=1)=>{const o=ler();o[n]=(o[n]||0)+ +q;gravar(o);return o[n]},
+  tirar:(n,q=1)=>{const o=ler();if(!(o[n]>=+q))return false;o[n]-=+q;if(!o[n])delete o[n];gravar(o);return true},
+  quantos:n=>ler()[n]||0,tem:n=>(ler()[n]||0)>0};
+ B.avisar=t=>{const d=document.createElement("div");d.textContent=String(t);d.style.cssText="position:fixed;left:50%;top:18%;transform:translateX(-50%);background:#000c;color:#fff;font:700 18px sans-serif;padding:10px 18px;border-radius:14px;z-index:99;pointer-events:none";document.body.append(d);setTimeout(()=>d.remove(),2000)};
+ B.tremer=(f=8,s=.4)=>{const c=rend?.domElement;if(!c?.animate)return;f=Math.min(30,+f||8);c.animate([0,1,-1,1,-1,0].map(k=>({translate:k*f+"px "+(-k*f/2)+"px"})),{duration:Math.min(3,+s||.4)*1000})};
+ return B}}
+</script>
+<script>
+/* linha do tempo, cópia de pose e troca rápida de parte */
+{let copia=null;const an=animador;animador=()=>{an();const a=P.anims?.[nome];if(!a)return;const c=document.querySelector("#painel");
+ const fim=Math.max(1,a.k.at(-1)?.t||0),linha=el("div"),s=el("input",{type:"range",min:0,max:fim,step:.01}),rot=el("span",{textContent:"Linha do tempo: "+tempo+"s"});
+ const ver=v=>{if(!a.k.length)return;const q=quadroEm(a,v);pose(boneco_,q,99);giraArma(boneco_,q[5]);rot.textContent="Linha do tempo: "+v.toFixed(2)+"s"};
+ s.value=tempo;s.style.width="100%";s.oninput=()=>{tempo=Math.round(+s.value*10)/10;ver(+s.value)};
+ linha.style.cssText="position:relative;height:30px;background:#0006;border-radius:8px";
+ for(const q of a.k){const m=el("button",{textContent:"◆",onclick:()=>{tempo=q.t;r=structuredClone(q.r);animador()}});m.style.cssText=`position:absolute;top:2px;left:calc(${q.t/fim*92}%);padding:2px 5px;${q.t===tempo?"color:#fc0":""}`;linha.append(m)}
+ const partes=el("div",{},...PARTES.map((t,i)=>botao(t,()=>{parte=i;animador()},i===parte?"on":"")));
+ c.prepend(el("div",{},el("b",{textContent:"Editando: "+nome}),rot,linha,s,partes,
+  botao("📋 Copiar pose",()=>{copia=structuredClone(r)}),botao("📌 Colar pose",()=>{if(copia){r=structuredClone(copia);animador();pose(boneco_,r,99)}}),
+  botao("↺ Zerar parte",()=>{r[parte]=[0,0];animador();pose(boneco_,r,99)})))}}
 </script>
 </body></html>
